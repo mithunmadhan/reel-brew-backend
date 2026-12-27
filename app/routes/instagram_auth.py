@@ -42,6 +42,7 @@ async def callback(
     platform_user_id = str(profile["id"])
     username = profile["username"]
     follower_count = profile.get("followers_count")
+    account_type = profile.get("account_type")
     access_token = long_lived["access_token"]
     expires_in = long_lived.get("expires_in", 60 * 24 * 60 * 60)
     token_expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
@@ -59,6 +60,7 @@ async def callback(
         social_account.token_expires_at = token_expires_at
         social_account.is_active = True
         social_account.follower_count = follower_count
+        social_account.account_type = account_type
     else:
         user = User(
             email=f"instagram_{platform_user_id}@placeholder.creatorplatform.local",
@@ -83,6 +85,7 @@ async def callback(
             token_expires_at=token_expires_at,
             is_active=True,
             follower_count=follower_count,
+            account_type=account_type,
         )
         db.add(social_account)
 

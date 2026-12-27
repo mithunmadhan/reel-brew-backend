@@ -66,8 +66,10 @@ async def exchange_for_long_lived_token(short_lived_token: str) -> dict:
 
 
 async def fetch_profile(access_token: str) -> dict:
-    """Fetch the connected account's basic profile (id, username, followers_count)."""
-    params = {"fields": "id,username,followers_count", "access_token": access_token}
+    """Fetch the connected account's basic profile (id, username, followers_count,
+    account_type). account_type is Instagram's own classification — "BUSINESS" or
+    "MEDIA_CREATOR" — and lets us tell an individual creator apart from a business page."""
+    params = {"fields": "id,username,followers_count,account_type", "access_token": access_token}
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{GRAPH_BASE_URL}/me", params=params)
     response.raise_for_status()

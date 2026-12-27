@@ -197,6 +197,12 @@ def discover_creators(
 
     results = []
     for account in accounts:
+        # Instagram classifies connected accounts as "BUSINESS" or "MEDIA_CREATOR". Brands are
+        # here to find individual creators to partner with, not other businesses, so exclude
+        # accounts Instagram itself has classified as a business. account_type is null for
+        # accounts connected before this field existed — treat those as creators until refreshed.
+        if account.account_type == "BUSINESS":
+            continue
         if min_followers is not None and (account.follower_count or 0) < min_followers:
             continue
         if max_followers is not None and (account.follower_count or 0) > max_followers:

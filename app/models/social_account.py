@@ -27,6 +27,9 @@ class SocialAccount(Base):
     audience_demographics: Mapped[dict | None] = mapped_column(JSON)
     demographics_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     follower_count: Mapped[int | None] = mapped_column(Integer)
+    # Instagram's own classification: "BUSINESS" or "MEDIA_CREATOR". Null until the profile
+    # is (re)fetched after this field was added.
+    account_type: Mapped[str | None] = mapped_column(Text)
 
     creator: Mapped["CreatorProfile"] = relationship(back_populates="social_accounts")
     posts: Mapped[list["Post"]] = relationship(back_populates="social_account", cascade="all, delete-orphan")
