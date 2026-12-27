@@ -35,7 +35,7 @@
     padding:10px 14px; border:1px solid var(--line); border-radius:999px; font:inherit; font-size:13.5px; background:#fff; color:var(--ink);
   }
   .filters input{ width:150px; }
-  .filters input#f-country, .filters input#f-keyword{ width:180px; }
+  .filters input#f-country, .filters input#f-city, .filters input#f-keyword{ width:180px; }
   button{ appearance:none; border:none; cursor:pointer; font:inherit; font-weight:600; border-radius:999px; padding:10px 20px; font-size:13.5px; }
   .primary{ background:var(--accent); color:#fff; }
   .primary:hover{ opacity:.92; }
@@ -76,6 +76,8 @@
     <div class="filters">
       <input type="text" id="f-country" placeholder="Country, e.g. India" list="country-list">
       <datalist id="country-list"></datalist>
+      <input type="text" id="f-city" placeholder="City, e.g. Chennai" list="city-list">
+      <datalist id="city-list"></datalist>
       <input type="number" id="f-min-followers" placeholder="Min followers">
       <input type="number" id="f-max-followers" placeholder="Max followers">
       <input type="number" id="f-age-min" placeholder="Audience age min">
@@ -117,6 +119,7 @@
   function buildQuery() {
     var params = new URLSearchParams();
     var country = $("f-country").value.trim(); if (country) params.set("country", country);
+    var city = $("f-city").value.trim(); if (city) params.set("city", city);
     var minF = $("f-min-followers").value.trim(); if (minF) params.set("min_followers", minF);
     var maxF = $("f-max-followers").value.trim(); if (maxF) params.set("max_followers", maxF);
     var ageMin = $("f-age-min").value.trim(); if (ageMin) params.set("age_min", ageMin);
@@ -157,7 +160,8 @@
     card.appendChild(stats);
 
     var matchParts = [];
-    if (c.location_match_pct != null) matchParts.push(Math.round(c.location_match_pct * 100) + "% of followers in your target location");
+    if (c.location_match_pct != null) matchParts.push(Math.round(c.location_match_pct * 100) + "% of followers in your target country");
+    if (c.city_match_pct != null) matchParts.push(Math.round(c.city_match_pct * 100) + "% of followers in your target city");
     if (c.age_gender_match_pct != null) matchParts.push(Math.round(c.age_gender_match_pct * 100) + "% match your target age/gender");
     if (matchParts.length) card.appendChild(el("div", "match-line", matchParts.join(" · ")));
 
@@ -202,14 +206,25 @@
     } catch (e) { /* autocomplete is a nicety, not required for search to work */ }
   }
 
+  async function loadCities() {
+    try {
+      var r = await api("/discover/cities");
+      var list = $("city-list"); list.textContent = "";
+      r.cities.forEach(function (name) {
+        var opt = document.createElement("option"); opt.value = name; list.appendChild(opt);
+      });
+    } catch (e) { /* autocomplete is a nicety, not required for search to work */ }
+  }
+
   $("btn-search").addEventListener("click", search);
   $("btn-clear").addEventListener("click", function () {
-    ["f-country", "f-min-followers", "f-max-followers", "f-age-min", "f-age-max", "f-keyword"].forEach(function (id) { $(id).value = ""; });
+    ["f-country", "f-city", "f-min-followers", "f-max-followers", "f-age-min", "f-age-max", "f-keyword"].forEach(function (id) { $(id).value = ""; });
     $("f-gender").value = "";
     search();
   });
 
   loadCountries();
+  loadCities();
   search();
 })();
 </script>

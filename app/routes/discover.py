@@ -83,6 +83,25 @@ def _location_match_pct(demographics: dict, country: str | None) -> float | None
     return matched / total
 
 
+def _city_match_pct(demographics: dict, city: str | None) -> float | None:
+    """% of a creator's followers (by city) located in the given city. Instagram's `city`
+    breakdown is free text like "Karur, Tamil Nadu", not a code, so this matches on
+    substring rather than an exact lookup."""
+    if not (city or "").strip():
+        return None
+    target = city.strip().lower()
+    results = ((demographics or {}).get("city") or {}).get("results") or []
+    if not results:
+        return None
+    total = sum(r.get("value", 0) for r in results) or 1
+    matched = sum(
+        r.get("value", 0)
+        for r in results
+        if any(target in str(d).strip().lower() for d in (r.get("dimension_values") or []))
+    )
+    return matched / total
+
+
 def _parse_age_bucket(bucket: str) -> tuple[int, int] | None:
     bucket = (bucket or "").strip()
     if bucket.endswith("+"):
@@ -145,10 +164,26 @@ def list_countries() -> dict:
     return {"countries": names}
 
 
+@router.get("/cities")
+def list_cities(db: Session = Depends(get_db)) -> dict:
+    """Cities actually present in connected creators' synced audience data — not a static
+    list, since any fixed list would either miss real cities or suggest ones nobody has."""
+    accounts = db.execute(select(SocialAccount).where(SocialAccount.is_active.is_(True))).scalars().all()
+    names: set[str] = set()
+    for account in accounts:
+        results = ((account.audience_demographics or {}).get("city") or {}).get("results") or []
+        for r in results:
+            for d in r.get("dimension_values") or []:
+                if d:
+                    names.add(str(d).strip())
+    return {"cities": sorted(names)}
+
+
 @router.get("/creators")
 def discover_creators(
     db: Session = Depends(get_db),
     country: str | None = Query(default=None, description="e.g. India"),
+    city: str | None = Query(default=None, description="e.g. Chennai"),
     min_followers: int | None = Query(default=None),
     max_followers: int | None = Query(default=None),
     age_min: int | None = Query(default=None),
@@ -171,6 +206,9 @@ def discover_creators(
         location_pct = _location_match_pct(demographics, country)
         if country and not location_pct:
             continue
+        city_pct = _city_match_pct(demographics, city)
+        if city and not city_pct:
+            continue
         age_gender_pct = _age_gender_match_pct(demographics, age_min, age_max, gender)
         if (age_min is not None or age_max is not None or gender) and not age_gender_pct:
             continue
@@ -190,7 +228,7 @@ def discover_creators(
         avg_comments = mean(p.comments_count or 0 for p in posts)
         engagement_rate = (avg_likes + avg_comments) / account.follower_count if account.follower_count else 0.0
 
-        match_components = [pct for pct in (location_pct, age_gender_pct) if pct is not None]
+        match_components = [pct for pct in (location_pct, city_pct, age_gender_pct) if pct is not None]
         overall_match_pct = sum(match_components) / len(match_components) if match_components else None
 
         results.append({
@@ -203,6 +241,7 @@ def discover_creators(
             "engagement_rate": round(engagement_rate, 4),
             "label": _label_for(engagement_rate),
             "location_match_pct": round(location_pct, 2) if location_pct is not None else None,
+            "city_match_pct": round(city_pct, 2) if city_pct is not None else None,
             "age_gender_match_pct": round(age_gender_pct, 2) if age_gender_pct is not None else None,
             "overall_match_pct": round(overall_match_pct, 2) if overall_match_pct is not None else None,
             "recent_posts": [
