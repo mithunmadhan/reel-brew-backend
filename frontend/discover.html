@@ -70,6 +70,7 @@
     <div class="eyebrow">Brand Tools</div>
     <h1>Discover creators</h1>
     <p class="sub">Use filters to find creators whose real, synced audience data matches who you're trying to reach.</p>
+    <p class="sub" id="whoami" style="margin-top:8px;"></p>
   </div>
 
   <div class="panel">
@@ -109,8 +110,20 @@
   function banner(text, kind) { var b = $("banner"); b.textContent = ""; if (text) b.appendChild(el("div", "msg " + (kind || "info"), text)); }
   function fmt(n) { return n == null ? "—" : Number(n).toLocaleString(); }
 
+  var session = null;
+  try { session = JSON.parse(localStorage.getItem("reelbrew_brand_session") || "null"); } catch (e) {}
+  if (!session || !session.token) {
+    location.href = "brand-login.html";
+    return;
+  }
+
   async function api(path) {
-    var res = await fetch(API + path);
+    var res = await fetch(API + path, { headers: { "Authorization": "Bearer " + session.token } });
+    if (res.status === 401) {
+      localStorage.removeItem("reelbrew_brand_session");
+      location.href = "brand-login.html";
+      throw new Error("Session expired");
+    }
     var json = null; try { json = await res.json(); } catch (e) {}
     if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
     return json;
@@ -223,6 +236,22 @@
     search();
   });
 
+  function renderWhoami() {
+    var p = $("whoami");
+    p.textContent = "";
+    p.appendChild(document.createTextNode("Logged in as " + (session.company_name || session.email) + " · "));
+    var logout = el("a", null, "Log out");
+    logout.href = "#";
+    logout.style.color = "var(--accent)"; logout.style.fontWeight = "600"; logout.style.textDecoration = "none";
+    logout.addEventListener("click", function (e) {
+      e.preventDefault();
+      localStorage.removeItem("reelbrew_brand_session");
+      location.href = "brand-login.html";
+    });
+    p.appendChild(logout);
+  }
+
+  renderWhoami();
   loadCountries();
   loadCities();
   search();

@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.routes import (
     accounts,
     admin,
+    brand_auth,
     brands,
     chat,
     creators,
@@ -50,6 +51,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(instagram_auth.router)
+app.include_router(brand_auth.router)
 app.include_router(posts.router)
 app.include_router(feedback.router)
 app.include_router(insights.router)

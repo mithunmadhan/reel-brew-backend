@@ -5,7 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Post, SocialAccount
+from app.models import Brand, Post, SocialAccount
+from app.routes.brand_auth import get_current_brand
 
 router = APIRouter(prefix="/discover", tags=["discover"])
 
@@ -157,7 +158,7 @@ def _label_for(engagement_rate: float) -> str:
 
 
 @router.get("/countries")
-def list_countries() -> dict:
+def list_countries(brand: Brand = Depends(get_current_brand)) -> dict:
     """Country names for the frontend's autocomplete list, so typed input lines up with
     what the country-code matching actually understands."""
     names = sorted({name.title() for name in COUNTRY_NAME_TO_CODE if len(name) > 3})
@@ -165,7 +166,7 @@ def list_countries() -> dict:
 
 
 @router.get("/cities")
-def list_cities(db: Session = Depends(get_db)) -> dict:
+def list_cities(db: Session = Depends(get_db), brand: Brand = Depends(get_current_brand)) -> dict:
     """Cities actually present in connected creators' synced audience data — not a static
     list, since any fixed list would either miss real cities or suggest ones nobody has."""
     accounts = db.execute(select(SocialAccount).where(SocialAccount.is_active.is_(True))).scalars().all()
@@ -182,6 +183,7 @@ def list_cities(db: Session = Depends(get_db)) -> dict:
 @router.get("/creators")
 def discover_creators(
     db: Session = Depends(get_db),
+    brand: Brand = Depends(get_current_brand),
     country: str | None = Query(default=None, description="e.g. India"),
     city: str | None = Query(default=None, description="e.g. Chennai"),
     min_followers: int | None = Query(default=None),
