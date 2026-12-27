@@ -4,7 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -95,6 +95,10 @@ def update_brand(brand_id: uuid.UUID, payload: BrandTestUpdate, db: Session = De
 
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(brand, field, value)
+
+    # Existing matches were scored against the old brand data, so they're stale once any
+    # field changes — clear them and let the next "Find matches" recompute from scratch.
+    db.execute(delete(Match).where(Match.brand_id == brand_id))
 
     db.commit()
     db.refresh(brand)
