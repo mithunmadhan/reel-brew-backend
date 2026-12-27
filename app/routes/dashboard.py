@@ -85,7 +85,15 @@ def get_dashboard(social_account_id: uuid.UUID, db: Session = Depends(get_db)) -
             else None
         ),
         "brands": [
-            {"brand_id": str(b.id), "company_name": b.company_name, "industry_category": b.industry_category}
+            {
+                "brand_id": str(b.id),
+                "company_name": b.company_name,
+                "industry_category": b.industry_category,
+                "target_age_min": b.target_age_min,
+                "target_age_max": b.target_age_max,
+                "target_gender": b.target_gender,
+                "target_locations": b.target_locations,
+            }
             for b in brands
         ],
     }

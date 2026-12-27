@@ -151,6 +151,11 @@
   .chatrow{ display:flex; gap:10px; }
   input[type=text]{ flex:1; padding:10px 14px; border:1px solid var(--line); border-radius:999px; font:inherit; font-size:13.5px; background:#fff; }
   .brandform{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+  .brand-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .brand-row:last-child{ border-bottom:none; }
+  .brand-row .meta{ color:var(--ink-soft); font-size:12px; margin-top:2px; }
+  .brand-row .actions{ display:flex; gap:8px; flex:0 0 auto; }
+  .brand-row .actions button{ padding:5px 12px; font-size:12px; }
   .kv{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px 24px; font-size:13px; }
 
   .aud-section{ margin-bottom:22px; }
@@ -245,9 +250,11 @@
         <input type="text" id="brand-gender" placeholder="Target gender (e.g. female, all)" style="width:200px;">
         <input type="text" id="brand-locations" placeholder="Target locations, e.g. India, Chennai" style="width:240px;">
         <button class="ghost" id="btn-addbrand">Add test brand</button>
+        <button class="ghost" id="btn-canceledit" style="display:none;">Cancel edit</button>
         <button class="primary" id="btn-matches">Find matches</button>
       </div>
       <p class="sub" style="margin:-10px 0 18px;">Target fields are optional — leave them blank for a brand with no specific target audience.</p>
+      <div id="brand-list"></div>
       <div id="match-list"><p class="sub">Add at least one brand, then click Find matches.</p></div>
     </section>
 
@@ -282,7 +289,7 @@
   var isLocal = ["localhost", "127.0.0.1"].indexOf(location.hostname) !== -1;
   var API = onApp ? location.origin : (isLocal ? "http://127.0.0.1:8000" : "https://reelbrew-api.onrender.com");
 
-  var data = null, brandNames = {};
+  var data = null, brandNames = {}, editingBrandId = null;
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function banner(text, kind) { var b = $("banner"); b.textContent = ""; if (text) b.appendChild(el("div", "msg " + (kind || "info"), text)); }
@@ -391,6 +398,59 @@
     return wrap;
   }
 
+  function fillBrandForm(b) {
+    $("brand-name").value = b.company_name || "";
+    $("brand-ind").value = b.industry_category || "";
+    $("brand-age-min").value = b.target_age_min != null ? b.target_age_min : "";
+    $("brand-age-max").value = b.target_age_max != null ? b.target_age_max : "";
+    $("brand-gender").value = b.target_gender || "";
+    $("brand-locations").value = b.target_locations || "";
+  }
+  function clearBrandForm() {
+    ["brand-name", "brand-ind", "brand-age-min", "brand-age-max", "brand-gender", "brand-locations"].forEach(function (id) { $(id).value = ""; });
+  }
+  function startEditBrand(b) {
+    editingBrandId = b.brand_id;
+    fillBrandForm(b);
+    $("btn-addbrand").textContent = "Save changes";
+    $("btn-canceledit").style.display = "";
+    window.scrollTo(0, 0);
+  }
+  function stopEditBrand() {
+    editingBrandId = null;
+    clearBrandForm();
+    $("btn-addbrand").textContent = "Add test brand";
+    $("btn-canceledit").style.display = "none";
+  }
+  function renderBrandList() {
+    var box = $("brand-list"); box.textContent = "";
+    if (!data.brands.length) { box.appendChild(el("p", "sub", "No test brands yet.")); return; }
+    data.brands.forEach(function (b) {
+      var row = el("div", "brand-row");
+      var info = el("div");
+      info.appendChild(el("div", null, b.company_name + (b.industry_category ? " · " + b.industry_category : "")));
+      var metaParts = [];
+      if (b.target_age_min != null || b.target_age_max != null) metaParts.push("Age " + (b.target_age_min != null ? b.target_age_min : "0") + "-" + (b.target_age_max != null ? b.target_age_max : "65+"));
+      if (b.target_gender) metaParts.push(b.target_gender);
+      if (b.target_locations) metaParts.push(b.target_locations);
+      info.appendChild(el("div", "meta", metaParts.length ? metaParts.join(" · ") : "No target audience set"));
+      row.appendChild(info);
+
+      var actions = el("div", "actions");
+      var editBtn = el("button", "ghost", "Edit");
+      editBtn.addEventListener("click", function () { startEditBrand(b); });
+      var delBtn = el("button", "ghost", "Delete");
+      delBtn.addEventListener("click", function () { busy(delBtn, "Deleting…", async function () {
+        await api("DELETE", "/brands/" + b.brand_id);
+        if (editingBrandId === b.brand_id) stopEditBrand();
+        await load();
+      }); });
+      actions.appendChild(editBtn); actions.appendChild(delBtn);
+      row.appendChild(actions);
+      box.appendChild(row);
+    });
+  }
+
   function render() {
     var a = data.account, posts = data.posts;
     $("hello").textContent = "Hi, @" + a.username;
@@ -404,6 +464,7 @@
     $("s-eng").textContent = posts.length && a.follower_count ? (((likes + coms) / posts.length / a.follower_count) * 100).toFixed(2) + "%" : "—";
 
     brandNames = {}; data.brands.forEach(function (b) { brandNames[b.brand_id] = b; });
+    renderBrandList();
 
     var list = $("post-list"); list.textContent = "";
     if (!posts.length) list.appendChild(el("p", "sub", "No posts yet. Go to Overview and click “Sync posts from Instagram”."));
@@ -448,21 +509,28 @@
   $("btn-insights").addEventListener("click", function () { busy(this, "Syncing…", async function () { await api("POST", "/insights/sync/" + saId); await load(); }); });
   $("btn-plan").addEventListener("click", function () { busy(this, "Generating…", async function () { await api("POST", "/growth-plan/generate/" + crId); await load(); }); });
 
-  $("btn-addbrand").addEventListener("click", function () { busy(this, "Adding…", async function () {
+  $("btn-addbrand").addEventListener("click", function () { var btn = this; busy(btn, editingBrandId ? "Saving…" : "Adding…", async function () {
     var n = $("brand-name").value.trim(); if (!n) throw new Error("Enter a brand name.");
     var ageMin = $("brand-age-min").value.trim(), ageMax = $("brand-age-max").value.trim();
-    await api("POST", "/brands/test", {
+    var payload = {
       company_name: n,
       industry_category: $("brand-ind").value.trim() || null,
       target_age_min: ageMin ? parseInt(ageMin, 10) : null,
       target_age_max: ageMax ? parseInt(ageMax, 10) : null,
       target_gender: $("brand-gender").value.trim() || null,
       target_locations: $("brand-locations").value.trim() || null
-    });
-    $("brand-name").value = ""; $("brand-ind").value = ""; $("brand-age-min").value = "";
-    $("brand-age-max").value = ""; $("brand-gender").value = ""; $("brand-locations").value = "";
-    await load(); banner("Brand added. Click Find matches.", "info");
+    };
+    if (editingBrandId) {
+      await api("PATCH", "/brands/" + editingBrandId, payload);
+      stopEditBrand();
+      await load(); banner("Brand updated. Click Find matches to re-score.", "info");
+    } else {
+      await api("POST", "/brands/test", payload);
+      clearBrandForm();
+      await load(); banner("Brand added. Click Find matches.", "info");
+    }
   }); });
+  $("btn-canceledit").addEventListener("click", function () { stopEditBrand(); });
   $("btn-matches").addEventListener("click", function () { busy(this, "Scoring…", async function () {
     var r = await api("GET", "/creators/" + crId + "/suggested-brands"); var box = $("match-list"); box.textContent = "";
     if (!r.matches.length) box.appendChild(el("p", "sub", "No matches" + (r.rejected_count ? " (" + r.rejected_count + " rejected by the fraud check)" : "") + ". Add a test brand first."));

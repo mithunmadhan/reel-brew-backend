@@ -28,6 +28,31 @@ class BrandTestCreate(BaseModel):
     target_locations: str | None = None
 
 
+class BrandTestUpdate(BaseModel):
+    company_name: str | None = None
+    industry_category: str | None = None
+    budget_range_min: int | None = None
+    budget_range_max: int | None = None
+    target_age_min: int | None = None
+    target_age_max: int | None = None
+    target_gender: str | None = None
+    target_locations: str | None = None
+
+
+def _brand_to_dict(brand: Brand) -> dict:
+    return {
+        "brand_id": str(brand.id),
+        "company_name": brand.company_name,
+        "industry_category": brand.industry_category,
+        "budget_range_min": brand.budget_range_min,
+        "budget_range_max": brand.budget_range_max,
+        "target_age_min": brand.target_age_min,
+        "target_age_max": brand.target_age_max,
+        "target_gender": brand.target_gender,
+        "target_locations": brand.target_locations,
+    }
+
+
 @router.post("/test")
 def create_test_brand(payload: BrandTestCreate, db: Session = Depends(get_db)) -> dict:
     """Create a placeholder Brand (+ linked User) for exercising the matching engine
@@ -58,18 +83,33 @@ def create_test_brand(payload: BrandTestCreate, db: Session = Depends(get_db)) -
     db.commit()
     db.refresh(brand)
 
-    return {
-        "brand_id": str(brand.id),
-        "user_id": str(user.id),
-        "company_name": brand.company_name,
-        "industry_category": brand.industry_category,
-        "budget_range_min": brand.budget_range_min,
-        "budget_range_max": brand.budget_range_max,
-        "target_age_min": brand.target_age_min,
-        "target_age_max": brand.target_age_max,
-        "target_gender": brand.target_gender,
-        "target_locations": brand.target_locations,
-    }
+    return {**_brand_to_dict(brand), "user_id": str(user.id)}
+
+
+@router.patch("/{brand_id}")
+def update_brand(brand_id: uuid.UUID, payload: BrandTestUpdate, db: Session = Depends(get_db)) -> dict:
+    """Update any subset of a brand's fields. Fields left out of the request body are unchanged."""
+    brand = db.get(Brand, brand_id)
+    if brand is None:
+        raise HTTPException(status_code=404, detail=f"No brand with id {brand_id}")
+
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(brand, field, value)
+
+    db.commit()
+    db.refresh(brand)
+    return _brand_to_dict(brand)
+
+
+@router.delete("/{brand_id}")
+def delete_brand(brand_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    brand = db.get(Brand, brand_id)
+    if brand is None:
+        raise HTTPException(status_code=404, detail=f"No brand with id {brand_id}")
+
+    db.delete(brand)
+    db.commit()
+    return {"deleted": True, "brand_id": str(brand_id)}
 
 
 @router.get("/{brand_id}/suggested-creators")
