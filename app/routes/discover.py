@@ -13,13 +13,36 @@ RECENT_POSTS_SHOWN = 3
 HIGHLY_RESPONSIVE_RATE = 0.03
 RESPONSIVE_RATE = 0.015
 
+# Instagram's `country` breakdown returns ISO 3166-1 alpha-2 codes (e.g. "IN"), not names,
+# so a plain substring match against a typed country name never matches. This maps common
+# names/aliases to their code; anything not listed falls back to treating the input as
+# already being a code.
+COUNTRY_NAME_TO_CODE = {
+    "india": "IN", "united states": "US", "usa": "US", "america": "US",
+    "united kingdom": "GB", "uk": "GB", "britain": "GB", "great britain": "GB",
+    "canada": "CA", "australia": "AU", "united arab emirates": "AE", "uae": "AE",
+    "pakistan": "PK", "bangladesh": "BD", "sri lanka": "LK", "nepal": "NP",
+    "singapore": "SG", "malaysia": "MY", "germany": "DE", "france": "FR",
+    "qatar": "QA", "saudi arabia": "SA", "south africa": "ZA", "nigeria": "NG",
+    "ghana": "GH", "kenya": "KE", "philippines": "PH", "indonesia": "ID",
+    "brazil": "BR", "mexico": "MX", "spain": "ES", "italy": "IT",
+    "netherlands": "NL", "new zealand": "NZ", "ireland": "IE", "japan": "JP",
+    "south korea": "KR", "china": "CN", "russia": "RU", "turkey": "TR",
+    "egypt": "EG", "kuwait": "KW", "oman": "OM", "bahrain": "BH",
+}
+
+
+def _normalize_country(country: str) -> str:
+    key = country.strip().lower()
+    return COUNTRY_NAME_TO_CODE.get(key, country.strip().upper())
+
 
 def _location_match_pct(demographics: dict, country: str | None) -> float | None:
     """% of a creator's followers (by country) located in the given place. Computed from
     real synced demographics, not guessed."""
-    target = (country or "").strip().lower()
-    if not target:
+    if not (country or "").strip():
         return None
+    target_code = _normalize_country(country)
     results = ((demographics or {}).get("country") or {}).get("results") or []
     if not results:
         return None
@@ -27,7 +50,7 @@ def _location_match_pct(demographics: dict, country: str | None) -> float | None
     matched = sum(
         r.get("value", 0)
         for r in results
-        if any(target in str(d).lower() for d in (r.get("dimension_values") or []))
+        if any(str(d).strip().upper() == target_code for d in (r.get("dimension_values") or []))
     )
     return matched / total
 
