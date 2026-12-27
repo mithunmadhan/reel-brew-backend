@@ -74,7 +74,8 @@
 
   <div class="panel">
     <div class="filters">
-      <input type="text" id="f-country" placeholder="Country, e.g. India">
+      <input type="text" id="f-country" placeholder="Country, e.g. India" list="country-list">
+      <datalist id="country-list"></datalist>
       <input type="number" id="f-min-followers" placeholder="Min followers">
       <input type="number" id="f-max-followers" placeholder="Max followers">
       <input type="number" id="f-age-min" placeholder="Audience age min">
@@ -127,7 +128,10 @@
 
   function renderThumb(post) {
     if (post.media_type === "VIDEO") {
-      return el("div", "vid-fallback", "Reel");
+      var vid = document.createElement("video");
+      vid.src = post.media_url; vid.muted = true; vid.preload = "metadata"; vid.playsInline = true;
+      vid.style.width = "64px"; vid.style.height = "64px"; vid.style.objectFit = "cover"; vid.style.borderRadius = "8px";
+      return vid;
     }
     var img = document.createElement("img");
     img.src = post.media_url; img.alt = post.caption_snippet || "";
@@ -139,7 +143,11 @@
 
     var who = el("div", "who");
     who.appendChild(el("div", "uname", "@" + (c.username || "unknown")));
-    who.appendChild(el("span", "pillmini " + (c.engagement_rate >= 0.03 ? "good" : "mid"), c.label));
+    if (c.overall_match_pct != null) {
+      who.appendChild(el("span", "pillmini " + (c.overall_match_pct >= 0.5 ? "good" : "mid"), Math.round(c.overall_match_pct * 100) + "% match"));
+    } else {
+      who.appendChild(el("span", "pillmini " + (c.engagement_rate >= 0.03 ? "good" : "mid"), c.label));
+    }
     card.appendChild(who);
 
     var stats = el("div", "stats");
@@ -171,12 +179,27 @@
       var r = await api("/discover/creators?" + buildQuery());
       var grid = $("results"); grid.textContent = "";
       $("result-count").textContent = r.count + " creator" + (r.count === 1 ? "" : "s") + " found.";
-      if (!r.count) grid.appendChild(el("p", "sub", "No creators match these filters yet."));
+      if (!r.count) {
+        var hasFilters = buildQuery().length > 0;
+        grid.appendChild(el("p", "sub", hasFilters
+          ? "No connected creators match these filters. Try widening them, or invite more creators to connect their Instagram account first."
+          : "No creators have connected their Instagram account yet. Share your \u201cConnect Instagram\u201d link with creators to start building this list."));
+      }
       r.creators.forEach(function (c) { grid.appendChild(renderCard(c)); });
     } catch (e) {
       banner(e.message + " (the server may be waking up — wait 30–60s and try again).", "err");
     }
     btn.disabled = false; btn.textContent = "Search";
+  }
+
+  async function loadCountries() {
+    try {
+      var r = await api("/discover/countries");
+      var list = $("country-list"); list.textContent = "";
+      r.countries.forEach(function (name) {
+        var opt = document.createElement("option"); opt.value = name; list.appendChild(opt);
+      });
+    } catch (e) { /* autocomplete is a nicety, not required for search to work */ }
   }
 
   $("btn-search").addEventListener("click", search);
@@ -186,6 +209,7 @@
     search();
   });
 
+  loadCountries();
   search();
 })();
 </script>

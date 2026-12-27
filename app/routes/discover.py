@@ -14,21 +14,49 @@ HIGHLY_RESPONSIVE_RATE = 0.03
 RESPONSIVE_RATE = 0.015
 
 # Instagram's `country` breakdown returns ISO 3166-1 alpha-2 codes (e.g. "IN"), not names,
-# so a plain substring match against a typed country name never matches. This maps common
-# names/aliases to their code; anything not listed falls back to treating the input as
-# already being a code.
+# so a plain substring match against a typed country name never matches. This maps every
+# ISO 3166-1 short English name (plus a few common aliases) to its code; anything not
+# listed falls back to treating the input as already being a code.
 COUNTRY_NAME_TO_CODE = {
-    "india": "IN", "united states": "US", "usa": "US", "america": "US",
-    "united kingdom": "GB", "uk": "GB", "britain": "GB", "great britain": "GB",
-    "canada": "CA", "australia": "AU", "united arab emirates": "AE", "uae": "AE",
-    "pakistan": "PK", "bangladesh": "BD", "sri lanka": "LK", "nepal": "NP",
-    "singapore": "SG", "malaysia": "MY", "germany": "DE", "france": "FR",
-    "qatar": "QA", "saudi arabia": "SA", "south africa": "ZA", "nigeria": "NG",
-    "ghana": "GH", "kenya": "KE", "philippines": "PH", "indonesia": "ID",
-    "brazil": "BR", "mexico": "MX", "spain": "ES", "italy": "IT",
-    "netherlands": "NL", "new zealand": "NZ", "ireland": "IE", "japan": "JP",
-    "south korea": "KR", "china": "CN", "russia": "RU", "turkey": "TR",
-    "egypt": "EG", "kuwait": "KW", "oman": "OM", "bahrain": "BH",
+    "afghanistan": "AF", "albania": "AL", "algeria": "DZ", "andorra": "AD", "angola": "AO",
+    "argentina": "AR", "armenia": "AM", "australia": "AU", "austria": "AT", "azerbaijan": "AZ",
+    "bahamas": "BS", "bahrain": "BH", "bangladesh": "BD", "barbados": "BB", "belarus": "BY",
+    "belgium": "BE", "belize": "BZ", "benin": "BJ", "bhutan": "BT", "bolivia": "BO",
+    "bosnia": "BA", "bosnia and herzegovina": "BA", "botswana": "BW", "brazil": "BR",
+    "brunei": "BN", "bulgaria": "BG", "burkina faso": "BF", "burundi": "BI", "cambodia": "KH",
+    "cameroon": "CM", "canada": "CA", "chad": "TD", "chile": "CL", "china": "CN",
+    "colombia": "CO", "congo": "CG", "costa rica": "CR", "croatia": "HR", "cuba": "CU",
+    "cyprus": "CY", "czech republic": "CZ", "czechia": "CZ", "denmark": "DK", "djibouti": "DJ",
+    "dominican republic": "DO", "ecuador": "EC", "egypt": "EG", "el salvador": "SV",
+    "estonia": "EE", "eswatini": "SZ", "ethiopia": "ET", "fiji": "FJ", "finland": "FI",
+    "france": "FR", "gabon": "GA", "gambia": "GM", "georgia": "GE", "germany": "DE",
+    "ghana": "GH", "greece": "GR", "guatemala": "GT", "guinea": "GN", "haiti": "HT",
+    "honduras": "HN", "hong kong": "HK", "hungary": "HU", "iceland": "IS", "india": "IN",
+    "indonesia": "ID", "iran": "IR", "iraq": "IQ", "ireland": "IE", "israel": "IL",
+    "italy": "IT", "ivory coast": "CI", "jamaica": "JM", "japan": "JP", "jordan": "JO",
+    "kazakhstan": "KZ", "kenya": "KE", "kuwait": "KW", "kyrgyzstan": "KG", "laos": "LA",
+    "latvia": "LV", "lebanon": "LB", "liberia": "LR", "libya": "LY", "liechtenstein": "LI",
+    "lithuania": "LT", "luxembourg": "LU", "macau": "MO", "madagascar": "MG", "malawi": "MW",
+    "malaysia": "MY", "maldives": "MV", "mali": "ML", "malta": "MT", "mauritius": "MU",
+    "mexico": "MX", "moldova": "MD", "monaco": "MC", "mongolia": "MN", "montenegro": "ME",
+    "morocco": "MA", "mozambique": "MZ", "myanmar": "MM", "namibia": "NA", "nepal": "NP",
+    "netherlands": "NL", "new zealand": "NZ", "nicaragua": "NI", "niger": "NE",
+    "nigeria": "NG", "north korea": "KP", "north macedonia": "MK", "norway": "NO",
+    "oman": "OM", "pakistan": "PK", "palestine": "PS", "panama": "PA",
+    "papua new guinea": "PG", "paraguay": "PY", "peru": "PE", "philippines": "PH",
+    "poland": "PL", "portugal": "PT", "qatar": "QA", "romania": "RO", "russia": "RU",
+    "rwanda": "RW", "saudi arabia": "SA", "senegal": "SN", "serbia": "RS",
+    "sierra leone": "SL", "singapore": "SG", "slovakia": "SK", "slovenia": "SI",
+    "somalia": "SO", "south africa": "ZA", "south korea": "KR", "south sudan": "SS",
+    "spain": "ES", "sri lanka": "LK", "sudan": "SD", "suriname": "SR", "sweden": "SE",
+    "switzerland": "CH", "syria": "SY", "taiwan": "TW", "tajikistan": "TJ", "tanzania": "TZ",
+    "thailand": "TH", "togo": "TG", "trinidad and tobago": "TT", "tunisia": "TN",
+    "turkey": "TR", "turkmenistan": "TM", "uganda": "UG", "ukraine": "UA",
+    "united arab emirates": "AE", "uae": "AE",
+    "united kingdom": "GB", "uk": "GB", "britain": "GB", "great britain": "GB", "england": "GB",
+    "united states": "US", "usa": "US", "america": "US", "us": "US",
+    "uruguay": "UY", "uzbekistan": "UZ", "venezuela": "VE", "vietnam": "VN",
+    "yemen": "YE", "zambia": "ZM", "zimbabwe": "ZW",
 }
 
 
@@ -109,6 +137,14 @@ def _label_for(engagement_rate: float) -> str:
     return "Growing audience"
 
 
+@router.get("/countries")
+def list_countries() -> dict:
+    """Country names for the frontend's autocomplete list, so typed input lines up with
+    what the country-code matching actually understands."""
+    names = sorted({name.title() for name in COUNTRY_NAME_TO_CODE if len(name) > 3})
+    return {"countries": names}
+
+
 @router.get("/creators")
 def discover_creators(
     db: Session = Depends(get_db),
@@ -154,6 +190,9 @@ def discover_creators(
         avg_comments = mean(p.comments_count or 0 for p in posts)
         engagement_rate = (avg_likes + avg_comments) / account.follower_count if account.follower_count else 0.0
 
+        match_components = [pct for pct in (location_pct, age_gender_pct) if pct is not None]
+        overall_match_pct = sum(match_components) / len(match_components) if match_components else None
+
         results.append({
             "social_account_id": str(account.id),
             "creator_id": str(account.creator_id),
@@ -165,6 +204,7 @@ def discover_creators(
             "label": _label_for(engagement_rate),
             "location_match_pct": round(location_pct, 2) if location_pct is not None else None,
             "age_gender_match_pct": round(age_gender_pct, 2) if age_gender_pct is not None else None,
+            "overall_match_pct": round(overall_match_pct, 2) if overall_match_pct is not None else None,
             "recent_posts": [
                 {
                     "post_id": str(p.id),
@@ -176,5 +216,5 @@ def discover_creators(
             ],
         })
 
-    results.sort(key=lambda r: r["engagement_rate"], reverse=True)
+    results.sort(key=lambda r: (r["overall_match_pct"] if r["overall_match_pct"] is not None else -1, r["engagement_rate"]), reverse=True)
     return {"count": len(results), "creators": results}
