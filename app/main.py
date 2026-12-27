@@ -14,6 +14,7 @@ from app.routes import (
     chat,
     creators,
     dashboard,
+    discover,
     feedback,
     growth_plan,
     health,
@@ -60,6 +61,7 @@ app.include_router(growth_plan.router)
 app.include_router(chat.router)
 app.include_router(creators.router)
 app.include_router(dashboard.router)
+app.include_router(discover.router)
 
 
 # Serve the landing page + dashboard from the same service (same origin as the API).

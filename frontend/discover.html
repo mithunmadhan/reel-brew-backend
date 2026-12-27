@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Discover Creators — Reelbrew</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg:#FAF1E6;
+    --surface:#FFFFFF;
+    --ink:#2B1810;
+    --ink-soft:#7A6355;
+    --accent:#C4356B;
+    --accent-soft:#F3D9E2;
+    --gold:#E0972E;
+    --gold-soft:#F7E3C0;
+    --line:#E7D9C7;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{ margin:0; background:var(--bg); color:var(--ink); font-family:'Inter',sans-serif; -webkit-font-smoothing:antialiased; }
+  h1,h2,h3,.disp{ font-family:'Fraunces',serif; }
+
+  .wrap{ max-width:1100px; margin:0 auto; padding:36px 24px 60px; }
+  .topline{ margin-bottom:24px; }
+  .eyebrow{ color:var(--accent); font-weight:700; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+  h1{ margin:4px 0 6px; font-size:30px; }
+  .sub{ color:var(--ink-soft); font-size:14px; line-height:1.5; margin:0; }
+
+  .panel{ background:var(--surface); border-radius:var(--radius); padding:20px 22px; border:1px solid var(--line); }
+  .filters{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:22px; }
+  .filters input, .filters select{
+    padding:10px 14px; border:1px solid var(--line); border-radius:999px; font:inherit; font-size:13.5px; background:#fff; color:var(--ink);
+  }
+  .filters input{ width:150px; }
+  .filters input#f-country, .filters input#f-keyword{ width:180px; }
+  button{ appearance:none; border:none; cursor:pointer; font:inherit; font-weight:600; border-radius:999px; padding:10px 20px; font-size:13.5px; }
+  .primary{ background:var(--accent); color:#fff; }
+  .primary:hover{ opacity:.92; }
+  .ghost{ background:var(--surface); border:1px solid var(--line); color:var(--ink); }
+  button:disabled{ opacity:.6; cursor:default; }
+
+  #banner .msg{ padding:10px 14px; border-radius:10px; font-size:13.5px; margin-bottom:16px; }
+  #banner .info{ background:var(--gold-soft); color:#7a5a12; }
+  #banner .err{ background:#F6D3D3; color:#8a2525; }
+
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; margin-top:20px; }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px; display:flex; flex-direction:column; gap:10px; }
+  .card .who{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .card .uname{ font-weight:700; font-size:15px; }
+  .pillmini{ font-size:11px; font-weight:700; padding:4px 10px; border-radius:999px; white-space:nowrap; }
+  .pillmini.good{ background:#DCF0E3; color:#2E8B57; }
+  .pillmini.mid{ background:var(--gold-soft); color:#7a5a12; }
+  .stats{ display:flex; gap:14px; font-size:12.5px; color:var(--ink-soft); }
+  .stats b{ color:var(--ink); display:block; font-size:15px; }
+  .match-line{ font-size:12px; color:var(--ink-soft); }
+  .thumbs{ display:flex; gap:6px; }
+  .thumbs img, .thumbs .vid-fallback{ width:64px; height:64px; object-fit:cover; border-radius:8px; background:var(--accent-soft); }
+  .thumbs .vid-fallback{ display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--ink-soft); text-align:center; }
+  .caption{ font-size:11.5px; color:var(--ink-soft); }
+
+  @media (max-width:700px){ .filters input{ width:calc(50% - 5px); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topline">
+    <div class="eyebrow">Brand Tools</div>
+    <h1>Discover creators</h1>
+    <p class="sub">Use filters to find creators whose real, synced audience data matches who you're trying to reach.</p>
+  </div>
+
+  <div class="panel">
+    <div class="filters">
+      <input type="text" id="f-country" placeholder="Country, e.g. India">
+      <input type="number" id="f-min-followers" placeholder="Min followers">
+      <input type="number" id="f-max-followers" placeholder="Max followers">
+      <input type="number" id="f-age-min" placeholder="Audience age min">
+      <input type="number" id="f-age-max" placeholder="Audience age max">
+      <select id="f-gender">
+        <option value="">Any gender</option>
+        <option value="all">All</option>
+        <option value="female">Female</option>
+        <option value="male">Male</option>
+      </select>
+      <input type="text" id="f-keyword" placeholder="Keyword in captions">
+      <button class="primary" id="btn-search">Search</button>
+      <button class="ghost" id="btn-clear">Clear filters</button>
+    </div>
+    <div id="banner"></div>
+    <div id="result-count" class="sub"></div>
+    <div class="grid" id="results"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var onApp = location.protocol.indexOf("http") === 0 && location.pathname.indexOf("/app/") === 0;
+  var isLocal = ["localhost", "127.0.0.1"].indexOf(location.hostname) !== -1;
+  var API = onApp ? location.origin : (isLocal ? "http://127.0.0.1:8000" : "https://reelbrew-api.onrender.com");
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function banner(text, kind) { var b = $("banner"); b.textContent = ""; if (text) b.appendChild(el("div", "msg " + (kind || "info"), text)); }
+  function fmt(n) { return n == null ? "—" : Number(n).toLocaleString(); }
+
+  async function api(path) {
+    var res = await fetch(API + path);
+    var json = null; try { json = await res.json(); } catch (e) {}
+    if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
+    return json;
+  }
+
+  function buildQuery() {
+    var params = new URLSearchParams();
+    var country = $("f-country").value.trim(); if (country) params.set("country", country);
+    var minF = $("f-min-followers").value.trim(); if (minF) params.set("min_followers", minF);
+    var maxF = $("f-max-followers").value.trim(); if (maxF) params.set("max_followers", maxF);
+    var ageMin = $("f-age-min").value.trim(); if (ageMin) params.set("age_min", ageMin);
+    var ageMax = $("f-age-max").value.trim(); if (ageMax) params.set("age_max", ageMax);
+    var gender = $("f-gender").value; if (gender) params.set("gender", gender);
+    var keyword = $("f-keyword").value.trim(); if (keyword) params.set("keyword", keyword);
+    return params.toString();
+  }
+
+  function renderThumb(post) {
+    if (post.media_type === "VIDEO") {
+      return el("div", "vid-fallback", "Reel");
+    }
+    var img = document.createElement("img");
+    img.src = post.media_url; img.alt = post.caption_snippet || "";
+    return img;
+  }
+
+  function renderCard(c) {
+    var card = el("div", "card");
+
+    var who = el("div", "who");
+    who.appendChild(el("div", "uname", "@" + (c.username || "unknown")));
+    who.appendChild(el("span", "pillmini " + (c.engagement_rate >= 0.03 ? "good" : "mid"), c.label));
+    card.appendChild(who);
+
+    var stats = el("div", "stats");
+    var s1 = el("div"); s1.appendChild(el("b", null, fmt(c.follower_count))); s1.appendChild(el("span", null, "Followers")); stats.appendChild(s1);
+    var s2 = el("div"); s2.appendChild(el("b", null, fmt(c.avg_likes))); s2.appendChild(el("span", null, "Avg likes")); stats.appendChild(s2);
+    var s3 = el("div"); s3.appendChild(el("b", null, (c.engagement_rate * 100).toFixed(2) + "%")); s3.appendChild(el("span", null, "Engagement")); stats.appendChild(s3);
+    card.appendChild(stats);
+
+    var matchParts = [];
+    if (c.location_match_pct != null) matchParts.push(Math.round(c.location_match_pct * 100) + "% of followers in your target location");
+    if (c.age_gender_match_pct != null) matchParts.push(Math.round(c.age_gender_match_pct * 100) + "% match your target age/gender");
+    if (matchParts.length) card.appendChild(el("div", "match-line", matchParts.join(" · ")));
+
+    if (c.recent_posts && c.recent_posts.length) {
+      var thumbs = el("div", "thumbs");
+      c.recent_posts.forEach(function (p) { thumbs.appendChild(renderThumb(p)); });
+      card.appendChild(thumbs);
+      var latest = c.recent_posts[0];
+      if (latest.caption_snippet) card.appendChild(el("div", "caption", "“" + latest.caption_snippet + "”"));
+    }
+
+    return card;
+  }
+
+  async function search() {
+    var btn = $("btn-search");
+    btn.disabled = true; btn.textContent = "Searching…"; banner("");
+    try {
+      var r = await api("/discover/creators?" + buildQuery());
+      var grid = $("results"); grid.textContent = "";
+      $("result-count").textContent = r.count + " creator" + (r.count === 1 ? "" : "s") + " found.";
+      if (!r.count) grid.appendChild(el("p", "sub", "No creators match these filters yet."));
+      r.creators.forEach(function (c) { grid.appendChild(renderCard(c)); });
+    } catch (e) {
+      banner(e.message + " (the server may be waking up — wait 30–60s and try again).", "err");
+    }
+    btn.disabled = false; btn.textContent = "Search";
+  }
+
+  $("btn-search").addEventListener("click", search);
+  $("btn-clear").addEventListener("click", function () {
+    ["f-country", "f-min-followers", "f-max-followers", "f-age-min", "f-age-max", "f-keyword"].forEach(function (id) { $(id).value = ""; });
+    $("f-gender").value = "";
+    search();
+  });
+
+  search();
+})();
+</script>
+</body>
+</html>
