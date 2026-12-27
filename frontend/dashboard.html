@@ -240,9 +240,14 @@
       <div class="brandform">
         <input type="text" id="brand-name" placeholder="Test brand name, e.g. CalmJournal">
         <input type="text" id="brand-ind" placeholder="Industry, e.g. wellness">
+        <input type="number" id="brand-age-min" placeholder="Target age min" style="width:120px;">
+        <input type="number" id="brand-age-max" placeholder="Target age max" style="width:120px;">
+        <input type="text" id="brand-gender" placeholder="Target gender (e.g. female, all)" style="width:200px;">
+        <input type="text" id="brand-locations" placeholder="Target locations, e.g. India, Chennai" style="width:240px;">
         <button class="ghost" id="btn-addbrand">Add test brand</button>
         <button class="primary" id="btn-matches">Find matches</button>
       </div>
+      <p class="sub" style="margin:-10px 0 18px;">Target fields are optional — leave them blank for a brand with no specific target audience.</p>
       <div id="match-list"><p class="sub">Add at least one brand, then click Find matches.</p></div>
     </section>
 
@@ -445,8 +450,18 @@
 
   $("btn-addbrand").addEventListener("click", function () { busy(this, "Adding…", async function () {
     var n = $("brand-name").value.trim(); if (!n) throw new Error("Enter a brand name.");
-    await api("POST", "/brands/test", { company_name: n, industry_category: $("brand-ind").value.trim() || null });
-    $("brand-name").value = ""; $("brand-ind").value = ""; await load(); banner("Brand added. Click Find matches.", "info");
+    var ageMin = $("brand-age-min").value.trim(), ageMax = $("brand-age-max").value.trim();
+    await api("POST", "/brands/test", {
+      company_name: n,
+      industry_category: $("brand-ind").value.trim() || null,
+      target_age_min: ageMin ? parseInt(ageMin, 10) : null,
+      target_age_max: ageMax ? parseInt(ageMax, 10) : null,
+      target_gender: $("brand-gender").value.trim() || null,
+      target_locations: $("brand-locations").value.trim() || null
+    });
+    $("brand-name").value = ""; $("brand-ind").value = ""; $("brand-age-min").value = "";
+    $("brand-age-max").value = ""; $("brand-gender").value = ""; $("brand-locations").value = "";
+    await load(); banner("Brand added. Click Find matches.", "info");
   }); });
   $("btn-matches").addEventListener("click", function () { busy(this, "Scoring…", async function () {
     var r = await api("GET", "/creators/" + crId + "/suggested-brands"); var box = $("match-list"); box.textContent = "";

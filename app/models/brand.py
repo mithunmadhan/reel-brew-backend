@@ -18,6 +18,11 @@ class Brand(Base):
     industry_category: Mapped[str | None] = mapped_column(Text)
     budget_range_min: Mapped[int | None] = mapped_column(Integer)
     budget_range_max: Mapped[int | None] = mapped_column(Integer)
+    target_age_min: Mapped[int | None] = mapped_column(Integer)
+    target_age_max: Mapped[int | None] = mapped_column(Integer)
+    target_gender: Mapped[str | None] = mapped_column(Text)
+    # Free-text, comma-separated countries/cities (e.g. "India, United States, Bangalore").
+    target_locations: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="brands")

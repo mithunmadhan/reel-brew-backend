@@ -22,6 +22,10 @@ class BrandTestCreate(BaseModel):
     industry_category: str | None = None
     budget_range_min: int | None = None
     budget_range_max: int | None = None
+    target_age_min: int | None = None
+    target_age_max: int | None = None
+    target_gender: str | None = None
+    target_locations: str | None = None
 
 
 @router.post("/test")
@@ -45,6 +49,10 @@ def create_test_brand(payload: BrandTestCreate, db: Session = Depends(get_db)) -
         industry_category=payload.industry_category,
         budget_range_min=payload.budget_range_min,
         budget_range_max=payload.budget_range_max,
+        target_age_min=payload.target_age_min,
+        target_age_max=payload.target_age_max,
+        target_gender=payload.target_gender,
+        target_locations=payload.target_locations,
     )
     db.add(brand)
     db.commit()
@@ -57,6 +65,10 @@ def create_test_brand(payload: BrandTestCreate, db: Session = Depends(get_db)) -
         "industry_category": brand.industry_category,
         "budget_range_min": brand.budget_range_min,
         "budget_range_max": brand.budget_range_max,
+        "target_age_min": brand.target_age_min,
+        "target_age_max": brand.target_age_max,
+        "target_gender": brand.target_gender,
+        "target_locations": brand.target_locations,
     }
 
 

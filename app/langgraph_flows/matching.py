@@ -55,15 +55,122 @@ def _summarize_breakdown(demographics: dict, key: str, limit: int = 5) -> str:
     return ", ".join(f"{'/'.join(map(str, r.get('dimension_values', [])))}: {r.get('value')}" for r in ranked)
 
 
-def _build_audience_fit_prompt(demographics: dict, industry_category: str | None) -> str:
+def _parse_age_bucket(bucket: str) -> tuple[int, int] | None:
+    bucket = (bucket or "").strip()
+    if bucket.endswith("+"):
+        try:
+            return int(bucket[:-1]), 200
+        except ValueError:
+            return None
+    parts = bucket.split("-")
+    if len(parts) == 2:
+        try:
+            return int(parts[0]), int(parts[1])
+        except ValueError:
+            return None
+    return None
+
+
+def _age_gender_match_pct(
+    demographics: dict, target_age_min: int | None, target_age_max: int | None, target_gender: str | None
+) -> float | None:
+    """% of followers (by the age+gender breakdown) that fall inside the brand's target age
+    range and gender, computed in Python so the LLM is never asked to guess this number."""
+    if target_age_min is None and target_age_max is None and not target_gender:
+        return None
+    results = ((demographics or {}).get("age_gender") or {}).get("results") or []
+    if not results:
+        return None
+
+    lo = target_age_min if target_age_min is not None else 0
+    hi = target_age_max if target_age_max is not None else 200
+    gender_norm = (target_gender or "").strip().lower()
+    gender_filter = "m" if gender_norm.startswith("m") else "f" if gender_norm.startswith("f") else None
+
+    total = sum(r.get("value", 0) for r in results) or 1
+    matched = 0
+    for r in results:
+        dims = r.get("dimension_values") or []
+        if len(dims) < 2:
+            continue
+        age_bucket, gender = dims[0], dims[1]
+        parsed = _parse_age_bucket(age_bucket)
+        age_ok = parsed is None or (lo <= parsed[1] and parsed[0] <= hi)
+        gender_ok = gender_filter is None or (gender or "").strip().lower().startswith(gender_filter)
+        if age_ok and gender_ok:
+            matched += r.get("value", 0)
+    return matched / total
+
+
+def _location_match_pct(demographics: dict, target_locations: str | None) -> float | None:
+    """% of followers (by country, or by city if that scores higher) located somewhere the
+    brand listed as a target location. Computed in Python, not left to the LLM to estimate."""
+    targets = [t.strip().lower() for t in (target_locations or "").split(",") if t.strip()]
+    if not targets:
+        return None
+
+    best: float | None = None
+    for key in ("country", "city"):
+        results = ((demographics or {}).get(key) or {}).get("results") or []
+        if not results:
+            continue
+        total = sum(r.get("value", 0) for r in results) or 1
+        matched = sum(
+            r.get("value", 0)
+            for r in results
+            if any(t in " ".join(str(d) for d in (r.get("dimension_values") or [])).lower() for t in targets)
+        )
+        pct = matched / total
+        if best is None or pct > best:
+            best = pct
+    return best
+
+
+def _build_audience_fit_prompt(demographics: dict, brand: Brand) -> str:
+    age_gender_pct = _age_gender_match_pct(demographics, brand.target_age_min, brand.target_age_max, brand.target_gender)
+    location_pct = _location_match_pct(demographics, brand.target_locations)
+    has_target = any(
+        [brand.target_age_min, brand.target_age_max, brand.target_gender, brand.target_locations]
+    )
+
+    target_lines = []
+    if brand.target_age_min is not None or brand.target_age_max is not None:
+        target_lines.append(f"Target age range: {brand.target_age_min or '0'}-{brand.target_age_max or '65+'}")
+    if brand.target_gender:
+        target_lines.append(f"Target gender: {brand.target_gender}")
+    if brand.target_locations:
+        target_lines.append(f"Target locations: {brand.target_locations}")
+    target_block = "\n".join(target_lines) or "(brand has not specified a target audience profile)"
+
+    computed_lines = []
+    if age_gender_pct is not None:
+        computed_lines.append(f"{age_gender_pct:.0%} of this creator's followers match the target age/gender.")
+    if location_pct is not None:
+        computed_lines.append(f"{location_pct:.0%} of this creator's followers are in a target location.")
+    computed_block = "\n".join(computed_lines) or "(no target audience data to compute an overlap against)"
+
+    guidance = (
+        "Base your score primarily on the computed overlap percentages above — a low percentage "
+        "should give a low score and a high percentage should give a high score, unless something "
+        "in the raw breakdown below clearly justifies an adjustment. Do not invent a different "
+        "percentage than the one given."
+        if has_target
+        else "The brand has not specified a target audience, so judge plausibility loosely from "
+        "its industry category and the creator's top locations only — treat this as a weaker, "
+        "less certain signal than a brand with a real target audience would give."
+    )
+
     return (
-        "You are evaluating whether an Instagram creator's audience demographics plausibly "
-        "fit a brand's target industry for an influencer partnership.\n\n"
-        f"Brand industry category: {industry_category or 'unspecified'}\n\n"
+        "You are evaluating whether an Instagram creator's audience demographics fit a brand's "
+        "target audience for an influencer partnership.\n\n"
+        f"Brand industry category: {brand.industry_category or 'unspecified'}\n"
+        f"{target_block}\n\n"
+        f"Computed audience overlap (from the creator's real follower demographics):\n{computed_block}\n\n"
         f"Audience by country (top values, follower counts): {_summarize_breakdown(demographics, 'country')}\n"
         f"Audience by city (top values, follower counts): {_summarize_breakdown(demographics, 'city')}\n\n"
-        "Score from 0.0 to 1.0 how well this audience could plausibly fit the brand's industry "
-        "(1.0 = excellent fit, 0.0 = poor fit). Respond ONLY with JSON in this exact shape: "
+        f"{guidance}\n\n"
+        "Score from 0.0 to 1.0 how well this audience fits the brand (1.0 = excellent fit, 0.0 = "
+        "poor fit). Respond ONLY with JSON in this exact shape: "
         '{"score": <number 0-1>, "reason": "<one or two sentence explanation>"}'
     )
 
@@ -160,7 +267,7 @@ def build_graph(db: Session):
     def audience_fit(state: MatchingState) -> dict:
         social_account = db.get(SocialAccount, state["social_account_id"])
         brand = db.get(Brand, state["brand_id"])
-        prompt = _build_audience_fit_prompt(social_account.audience_demographics or {}, brand.industry_category)
+        prompt = _build_audience_fit_prompt(social_account.audience_demographics or {}, brand)
         result = generate_json(prompt)
         return {
             "audience_fit_score": float(result["score"]),
