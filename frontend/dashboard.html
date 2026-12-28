@@ -261,22 +261,10 @@
     </section>
 
     <section class="page" id="page-brands">
-      <div class="topline"><div><div class="eyebrow">Brand Fit</div><h1>Brands that fit you</h1>
-      <p class="sub">Scored on audience fit, engagement quality and content fit. Brands here are test brands.</p></div></div>
-      <div class="brandform">
-        <input type="text" id="brand-name" placeholder="Test brand name, e.g. CalmJournal">
-        <input type="text" id="brand-ind" placeholder="Industry, e.g. wellness">
-        <input type="number" id="brand-age-min" placeholder="Target age min" style="width:120px;">
-        <input type="number" id="brand-age-max" placeholder="Target age max" style="width:120px;">
-        <input type="text" id="brand-gender" placeholder="Target gender (e.g. female, all)" style="width:200px;">
-        <input type="text" id="brand-locations" placeholder="Target locations, e.g. India, Chennai" style="width:240px;">
-        <button class="ghost" id="btn-addbrand">Add test brand</button>
-        <button class="ghost" id="btn-canceledit" style="display:none;">Cancel edit</button>
-        <button class="primary" id="btn-matches">Find matches</button>
-      </div>
-      <p class="sub" style="margin:-10px 0 18px;">Target fields are optional — leave them blank for a brand with no specific target audience.</p>
-      <div id="brand-list"></div>
-      <div id="match-list"><p class="sub">Add at least one brand, then click Find matches.</p></div>
+      <div class="topline"><div><div class="eyebrow">Brand Fit</div><h1>Brands interested in you</h1>
+      <p class="sub">Real brands that have signed up, scored on audience fit, engagement quality and content fit.</p></div></div>
+      <div class="toolbar"><button class="primary" id="btn-matches">Find my brand matches</button></div>
+      <div id="match-list"><p class="sub">Click “Find my brand matches” to see how you score against brands that have signed up.</p></div>
     </section>
 
     <section class="page" id="page-coach">
@@ -325,6 +313,30 @@
 
       <div id="bm-app" style="display:none;">
         <p class="sub" id="bm-whoami" style="margin-bottom:16px;"></p>
+
+        <div class="panel" style="margin-bottom:22px;">
+          <h2>Your brand profile</h2>
+          <p class="sub" style="margin-bottom:14px;">Who you're trying to reach — this is what AI-suggested creators are scored against.</p>
+          <div class="bm-filters">
+            <input type="text" id="bm-profile-industry" placeholder="Industry, e.g. wellness">
+            <input type="number" id="bm-profile-age-min" placeholder="Target age min">
+            <input type="number" id="bm-profile-age-max" placeholder="Target age max">
+            <input type="text" id="bm-profile-gender" placeholder="Target gender (e.g. female, all)">
+            <input type="text" id="bm-profile-locations" placeholder="Target locations, e.g. India, Chennai">
+            <button class="primary" type="button" id="bm-btn-save-profile">Save profile</button>
+          </div>
+          <div id="bm-profile-banner"></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:22px;">
+          <h2>Suggested creators for you</h2>
+          <p class="sub" style="margin-bottom:14px;">AI-scored against your brand profile — audience fit, engagement quality and content fit.</p>
+          <div class="toolbar"><button class="primary" type="button" id="bm-btn-suggest">Get AI-suggested creators</button></div>
+          <div id="bm-suggest-banner"></div>
+          <div id="bm-suggest-list"><p class="sub">Click “Get AI-suggested creators” to see your best-fit creators.</p></div>
+        </div>
+
+        <h2 style="font-size:17px; margin:0 0 4px;">Or search manually</h2>
         <div class="bm-filters">
           <input type="text" id="bm-f-country" placeholder="Country, e.g. India" list="bm-country-list">
           <datalist id="bm-country-list"></datalist>
@@ -367,7 +379,7 @@
   var isLocal = ["localhost", "127.0.0.1"].indexOf(location.hostname) !== -1;
   var API = onApp ? location.origin : (isLocal ? "http://127.0.0.1:8000" : "https://reelbrew-api.onrender.com");
 
-  var data = null, brandNames = {}, editingBrandId = null;
+  var data = null;
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function banner(text, kind) { var b = $("banner"); b.textContent = ""; if (text) b.appendChild(el("div", "msg " + (kind || "info"), text)); }
@@ -416,6 +428,23 @@
     return json;
   }
 
+  async function bmPatch(path, body) {
+    var res = await fetch(API + path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + (bmSession && bmSession.token) },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem(BM_SESSION_KEY);
+      bmSession = null;
+      bmRenderAuthState();
+      throw new Error("Session expired. Please log in again.");
+    }
+    var json = null; try { json = await res.json(); } catch (e) {}
+    if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
+    return json;
+  }
+
   function bmRenderAuthState() {
     if (bmSession && bmSession.token) {
       $("bm-auth").style.display = "none";
@@ -431,7 +460,7 @@
         bmRenderAuthState();
       });
       p.appendChild(logout);
-      bmLoadCountries(); bmLoadCities(); bmSearch();
+      bmLoadProfile(); bmLoadCountries(); bmLoadCities(); bmSearch();
     } else {
       $("bm-auth").style.display = "block";
       $("bm-app").style.display = "none";
@@ -578,6 +607,51 @@
     bmSearch();
   });
 
+  async function bmLoadProfile() {
+    try {
+      var b = await bmGet("/brands/me");
+      $("bm-profile-industry").value = b.industry_category || "";
+      $("bm-profile-age-min").value = b.target_age_min != null ? b.target_age_min : "";
+      $("bm-profile-age-max").value = b.target_age_max != null ? b.target_age_max : "";
+      $("bm-profile-gender").value = b.target_gender || "";
+      $("bm-profile-locations").value = b.target_locations || "";
+    } catch (e) { bmBanner("bm-profile-banner", e.message, "err"); }
+  }
+
+  $("bm-btn-save-profile").addEventListener("click", async function () {
+    var btn = this; btn.disabled = true; btn.textContent = "Saving…"; bmBanner("bm-profile-banner", "");
+    try {
+      var ageMin = $("bm-profile-age-min").value.trim(), ageMax = $("bm-profile-age-max").value.trim();
+      await bmPatch("/brands/" + bmSession.brand_id, {
+        industry_category: $("bm-profile-industry").value.trim() || null,
+        target_age_min: ageMin ? parseInt(ageMin, 10) : null,
+        target_age_max: ageMax ? parseInt(ageMax, 10) : null,
+        target_gender: $("bm-profile-gender").value.trim() || null,
+        target_locations: $("bm-profile-locations").value.trim() || null,
+      });
+      bmBanner("bm-profile-banner", "Saved. Click “Get AI-suggested creators” to re-score.", "info");
+    } catch (e) { bmBanner("bm-profile-banner", e.message, "err"); }
+    btn.disabled = false; btn.textContent = "Save profile";
+  });
+
+  $("bm-btn-suggest").addEventListener("click", async function () {
+    var btn = this; btn.disabled = true; btn.textContent = "Scoring…"; bmBanner("bm-suggest-banner", "");
+    try {
+      var r = await bmGet("/brands/" + bmSession.brand_id + "/suggested-creators");
+      var box = $("bm-suggest-list"); box.textContent = "";
+      if (!r.matches.length) {
+        box.appendChild(el("p", "sub", "No suggestions yet" + (r.rejected_count ? " (" + r.rejected_count + " rejected by the fraud check)" : "") + ". Check back once more creators have connected Instagram."));
+      }
+      r.matches.forEach(function (m) {
+        var card = el("div", "match"); var top = el("div", "top");
+        top.appendChild(el("div", "name", "@" + (m.username || "unknown") + (m.follower_count != null ? " · " + fmt(m.follower_count) + " followers" : "")));
+        top.appendChild(el("span", "pillmini " + (m.match_score >= 0.7 ? "good" : "mid"), Math.round((m.match_score || 0) * 100) + "% match" + (m.is_non_obvious ? " · non-obvious" : "")));
+        card.appendChild(top); card.appendChild(el("div", "why", m.match_reasoning || "")); box.appendChild(card);
+      });
+    } catch (e) { bmBanner("bm-suggest-banner", e.message, "err"); }
+    btn.disabled = false; btn.textContent = "Get AI-suggested creators";
+  });
+
   bmRenderAuthState();
 
   document.querySelectorAll("nav a").forEach(function (a) {
@@ -670,59 +744,6 @@
     return wrap;
   }
 
-  function fillBrandForm(b) {
-    $("brand-name").value = b.company_name || "";
-    $("brand-ind").value = b.industry_category || "";
-    $("brand-age-min").value = b.target_age_min != null ? b.target_age_min : "";
-    $("brand-age-max").value = b.target_age_max != null ? b.target_age_max : "";
-    $("brand-gender").value = b.target_gender || "";
-    $("brand-locations").value = b.target_locations || "";
-  }
-  function clearBrandForm() {
-    ["brand-name", "brand-ind", "brand-age-min", "brand-age-max", "brand-gender", "brand-locations"].forEach(function (id) { $(id).value = ""; });
-  }
-  function startEditBrand(b) {
-    editingBrandId = b.brand_id;
-    fillBrandForm(b);
-    $("btn-addbrand").textContent = "Save changes";
-    $("btn-canceledit").style.display = "";
-    window.scrollTo(0, 0);
-  }
-  function stopEditBrand() {
-    editingBrandId = null;
-    clearBrandForm();
-    $("btn-addbrand").textContent = "Add test brand";
-    $("btn-canceledit").style.display = "none";
-  }
-  function renderBrandList() {
-    var box = $("brand-list"); box.textContent = "";
-    if (!data.brands.length) { box.appendChild(el("p", "sub", "No test brands yet.")); return; }
-    data.brands.forEach(function (b) {
-      var row = el("div", "brand-row");
-      var info = el("div");
-      info.appendChild(el("div", null, b.company_name + (b.industry_category ? " · " + b.industry_category : "")));
-      var metaParts = [];
-      if (b.target_age_min != null || b.target_age_max != null) metaParts.push("Age " + (b.target_age_min != null ? b.target_age_min : "0") + "-" + (b.target_age_max != null ? b.target_age_max : "65+"));
-      if (b.target_gender) metaParts.push(b.target_gender);
-      if (b.target_locations) metaParts.push(b.target_locations);
-      info.appendChild(el("div", "meta", metaParts.length ? metaParts.join(" · ") : "No target audience set"));
-      row.appendChild(info);
-
-      var actions = el("div", "actions");
-      var editBtn = el("button", "ghost", "Edit");
-      editBtn.addEventListener("click", function () { startEditBrand(b); });
-      var delBtn = el("button", "ghost", "Delete");
-      delBtn.addEventListener("click", function () { busy(delBtn, "Deleting…", async function () {
-        await api("DELETE", "/brands/" + b.brand_id);
-        if (editingBrandId === b.brand_id) stopEditBrand();
-        await load();
-      }); });
-      actions.appendChild(editBtn); actions.appendChild(delBtn);
-      row.appendChild(actions);
-      box.appendChild(row);
-    });
-  }
-
   function render() {
     var a = data.account, posts = data.posts;
     $("hello").textContent = "Hi, @" + a.username;
@@ -734,9 +755,6 @@
     var coms = posts.reduce(function (s, p) { return s + (p.comments_count || 0); }, 0);
     $("s-likes").textContent = posts.length ? (likes / posts.length).toFixed(1) : "—";
     $("s-eng").textContent = posts.length && a.follower_count ? (((likes + coms) / posts.length / a.follower_count) * 100).toFixed(2) + "%" : "—";
-
-    brandNames = {}; data.brands.forEach(function (b) { brandNames[b.brand_id] = b; });
-    renderBrandList();
 
     var list = $("post-list"); list.textContent = "";
     if (!posts.length) list.appendChild(el("p", "sub", "No posts yet. Go to Overview and click “Sync posts from Instagram”."));
@@ -783,34 +801,12 @@
   $("btn-insights").addEventListener("click", function () { busy(this, "Syncing…", async function () { await api("POST", "/insights/sync/" + saId); await load(); }); });
   $("btn-plan").addEventListener("click", function () { busy(this, "Generating…", async function () { await api("POST", "/growth-plan/generate/" + crId); await load(); }); });
 
-  $("btn-addbrand").addEventListener("click", function () { var btn = this; busy(btn, editingBrandId ? "Saving…" : "Adding…", async function () {
-    var n = $("brand-name").value.trim(); if (!n) throw new Error("Enter a brand name.");
-    var ageMin = $("brand-age-min").value.trim(), ageMax = $("brand-age-max").value.trim();
-    var payload = {
-      company_name: n,
-      industry_category: $("brand-ind").value.trim() || null,
-      target_age_min: ageMin ? parseInt(ageMin, 10) : null,
-      target_age_max: ageMax ? parseInt(ageMax, 10) : null,
-      target_gender: $("brand-gender").value.trim() || null,
-      target_locations: $("brand-locations").value.trim() || null
-    };
-    if (editingBrandId) {
-      await api("PATCH", "/brands/" + editingBrandId, payload);
-      stopEditBrand();
-      await load(); banner("Brand updated. Click Find matches to re-score.", "info");
-    } else {
-      await api("POST", "/brands/test", payload);
-      clearBrandForm();
-      await load(); banner("Brand added. Click Find matches.", "info");
-    }
-  }); });
-  $("btn-canceledit").addEventListener("click", function () { stopEditBrand(); });
   $("btn-matches").addEventListener("click", function () { busy(this, "Scoring…", async function () {
     var r = await api("GET", "/creators/" + crId + "/suggested-brands"); var box = $("match-list"); box.textContent = "";
-    if (!r.matches.length) box.appendChild(el("p", "sub", "No matches" + (r.rejected_count ? " (" + r.rejected_count + " rejected by the fraud check)" : "") + ". Add a test brand first."));
+    if (!r.matches.length) box.appendChild(el("p", "sub", "No matches yet" + (r.rejected_count ? " (" + r.rejected_count + " rejected by the fraud check)" : "") + ". Check back once more brands have signed up."));
     r.matches.forEach(function (m) {
-      var b = brandNames[m.brand_id] || {}; var card = el("div", "match"); var top = el("div", "top");
-      top.appendChild(el("div", "name", (b.company_name || "Brand") + (b.industry_category ? " · " + b.industry_category : "")));
+      var card = el("div", "match"); var top = el("div", "top");
+      top.appendChild(el("div", "name", (m.company_name || "A brand") + (m.industry_category ? " · " + m.industry_category : "")));
       top.appendChild(el("span", "pillmini " + (m.match_score >= 0.7 ? "good" : "mid"), Math.round((m.match_score || 0) * 100) + "% match" + (m.is_non_obvious ? " · non-obvious" : "")));
       card.appendChild(top); card.appendChild(el("div", "why", m.match_reasoning || "")); box.appendChild(card);
     });

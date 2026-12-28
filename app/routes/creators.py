@@ -16,7 +16,9 @@ router = APIRouter(prefix="/creators", tags=["creators"])
 
 @router.get("/{creator_id}/suggested-brands")
 async def suggested_brands(creator_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
-    brand_ids = db.execute(select(Brand.id)).scalars().all()
+    brand_rows = db.execute(select(Brand.id, Brand.company_name, Brand.industry_category)).all()
+    brand_info = {brand_id: {"company_name": name, "industry_category": industry} for brand_id, name, industry in brand_rows}
+    brand_ids = list(brand_info.keys())
 
     existing_matches = db.execute(select(Match).where(Match.creator_id == creator_id)).scalars().all()
     matches_by_brand = {m.brand_id: m for m in existing_matches}
@@ -49,6 +51,10 @@ async def suggested_brands(creator_id: uuid.UUID, db: Session = Depends(get_db))
         )
 
     suggested, rejected_count = partition_and_sort(all_results)
+    for match in suggested:
+        info = brand_info.get(uuid.UUID(match["brand_id"]), {})
+        match["company_name"] = info.get("company_name")
+        match["industry_category"] = info.get("industry_category")
 
     return {
         "creator_id": str(creator_id),

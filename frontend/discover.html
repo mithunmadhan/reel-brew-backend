@@ -61,6 +61,12 @@
   .thumbs .vid-fallback{ display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--ink-soft); text-align:center; }
   .caption{ font-size:11.5px; color:var(--ink-soft); }
 
+  .panel h2{ font-size:17px; font-weight:600; margin:0 0 6px; }
+  .match{ background:var(--bg); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; margin-bottom:10px; }
+  .match .top{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px; }
+  .match .name{ font-weight:600; font-size:14.5px; }
+  .match .why{ font-size:13px; color:var(--ink-soft); white-space:pre-wrap; line-height:1.55; }
+
   @media (max-width:700px){ .filters input{ width:calc(50% - 5px); } }
 </style>
 </head>
@@ -73,7 +79,30 @@
     <p class="sub" id="whoami" style="margin-top:8px;"></p>
   </div>
 
+  <div class="panel" style="margin-bottom:20px;">
+    <h2>Your brand profile</h2>
+    <p class="sub" style="margin-bottom:14px;">Who you're trying to reach — this is what AI-suggested creators are scored against.</p>
+    <div class="filters" style="margin-bottom:0;">
+      <input type="text" id="profile-industry" placeholder="Industry, e.g. wellness">
+      <input type="number" id="profile-age-min" placeholder="Target age min">
+      <input type="number" id="profile-age-max" placeholder="Target age max">
+      <input type="text" id="profile-gender" placeholder="Target gender (e.g. female, all)">
+      <input type="text" id="profile-locations" placeholder="Target locations, e.g. India, Chennai">
+      <button class="primary" type="button" id="btn-save-profile">Save profile</button>
+    </div>
+    <div id="profile-banner"></div>
+  </div>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <h2>Suggested creators for you</h2>
+    <p class="sub" style="margin-bottom:14px;">AI-scored against your brand profile — audience fit, engagement quality and content fit.</p>
+    <button class="primary" type="button" id="btn-suggest">Get AI-suggested creators</button>
+    <div id="suggest-banner"></div>
+    <div id="suggest-list"><p class="sub" style="margin-top:14px;">Click "Get AI-suggested creators" to see your best-fit creators.</p></div>
+  </div>
+
   <div class="panel">
+    <h2 style="margin-bottom:10px;">Or search manually</h2>
     <div class="filters">
       <input type="text" id="f-country" placeholder="Country, e.g. India" list="country-list">
       <datalist id="country-list"></datalist>
@@ -128,6 +157,69 @@
     if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
     return json;
   }
+
+  async function patchApi(path, body) {
+    var res = await fetch(API + path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.token },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem("reelbrew_brand_session");
+      location.href = "brand-login.html";
+      throw new Error("Session expired");
+    }
+    var json = null; try { json = await res.json(); } catch (e) {}
+    if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
+    return json;
+  }
+
+  async function loadProfile() {
+    try {
+      var b = await api("/brands/me");
+      $("profile-industry").value = b.industry_category || "";
+      $("profile-age-min").value = b.target_age_min != null ? b.target_age_min : "";
+      $("profile-age-max").value = b.target_age_max != null ? b.target_age_max : "";
+      $("profile-gender").value = b.target_gender || "";
+      $("profile-locations").value = b.target_locations || "";
+    } catch (e) { banner(e.message, "err"); }
+  }
+
+  $("btn-save-profile").addEventListener("click", async function () {
+    var btn = this; btn.disabled = true; btn.textContent = "Saving…";
+    var b = $("profile-banner"); b.textContent = "";
+    try {
+      var ageMin = $("profile-age-min").value.trim(), ageMax = $("profile-age-max").value.trim();
+      await patchApi("/brands/" + session.brand_id, {
+        industry_category: $("profile-industry").value.trim() || null,
+        target_age_min: ageMin ? parseInt(ageMin, 10) : null,
+        target_age_max: ageMax ? parseInt(ageMax, 10) : null,
+        target_gender: $("profile-gender").value.trim() || null,
+        target_locations: $("profile-locations").value.trim() || null,
+      });
+      b.appendChild(el("div", "msg info", "Saved. Click \u201cGet AI-suggested creators\u201d to re-score."));
+    } catch (e) { b.appendChild(el("div", "msg err", e.message)); }
+    btn.disabled = false; btn.textContent = "Save profile";
+  });
+
+  $("btn-suggest").addEventListener("click", async function () {
+    var btn = this; btn.disabled = true; btn.textContent = "Scoring…";
+    var banner2 = $("suggest-banner"); banner2.textContent = "";
+    try {
+      var r = await api("/brands/" + session.brand_id + "/suggested-creators");
+      var box = $("suggest-list"); box.textContent = "";
+      if (!r.matches.length) {
+        box.appendChild(el("p", "sub", "No suggestions yet" + (r.rejected_count ? " (" + r.rejected_count + " rejected by the fraud check)" : "") + ". Check back once more creators have connected Instagram."));
+      }
+      r.matches.forEach(function (m) {
+        var card = el("div", "match"); var top = el("div", "top");
+        top.appendChild(el("div", "name", "@" + (m.username || "unknown") + (m.follower_count != null ? " · " + fmt(m.follower_count) + " followers" : "")));
+        top.appendChild(el("span", "pillmini " + (m.match_score >= 0.7 ? "good" : "mid"), Math.round((m.match_score || 0) * 100) + "% match" + (m.is_non_obvious ? " · non-obvious" : "")));
+        card.appendChild(top); card.appendChild(el("div", "why", m.match_reasoning || "")); box.appendChild(card);
+      });
+    } catch (e) { banner2.appendChild(el("div", "msg err", e.message)); }
+    btn.disabled = false; btn.textContent = "Get AI-suggested creators";
+  });
 
   function buildQuery() {
     var params = new URLSearchParams();
@@ -252,6 +344,7 @@
   }
 
   renderWhoami();
+  loadProfile();
   loadCountries();
   loadCities();
   search();

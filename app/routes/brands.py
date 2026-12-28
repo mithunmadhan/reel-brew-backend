@@ -1,4 +1,3 @@
-import secrets
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,26 +8,15 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.langgraph_flows.matching import BrandNotFoundError, CreatorNotFoundError, run_matching_flow
-from app.models import Brand, CreatorProfile, Match, User
-from app.models.enums import UserType
+from app.models import Brand, CreatorProfile, Match, SocialAccount
+from app.routes.brand_auth import get_current_brand
 from app.routes.match_response import match_to_dict, partition_and_sort
 from app.services.gemini_client import GeminiAPIError
 
 router = APIRouter(prefix="/brands", tags=["brands"])
 
 
-class BrandTestCreate(BaseModel):
-    company_name: str
-    industry_category: str | None = None
-    budget_range_min: int | None = None
-    budget_range_max: int | None = None
-    target_age_min: int | None = None
-    target_age_max: int | None = None
-    target_gender: str | None = None
-    target_locations: str | None = None
-
-
-class BrandTestUpdate(BaseModel):
+class BrandUpdate(BaseModel):
     company_name: str | None = None
     industry_category: str | None = None
     budget_range_min: int | None = None
@@ -53,51 +41,25 @@ def _brand_to_dict(brand: Brand) -> dict:
     }
 
 
-@router.post("/test")
-def create_test_brand(payload: BrandTestCreate, db: Session = Depends(get_db)) -> dict:
-    """Create a placeholder Brand (+ linked User) for exercising the matching engine
-    before real brand signup exists. Not for production use.
-    """
-    user = User(
-        email=f"brand_{uuid.uuid4().hex}@placeholder.creatorplatform.local",
-        # Test/admin-created account: no password login exists for it, so this is an
-        # unusable placeholder rather than a real credential.
-        password_hash=secrets.token_hex(32),
-        user_type=UserType.brand,
-    )
-    db.add(user)
-    db.flush()
-
-    brand = Brand(
-        user_id=user.id,
-        company_name=payload.company_name,
-        industry_category=payload.industry_category,
-        budget_range_min=payload.budget_range_min,
-        budget_range_max=payload.budget_range_max,
-        target_age_min=payload.target_age_min,
-        target_age_max=payload.target_age_max,
-        target_gender=payload.target_gender,
-        target_locations=payload.target_locations,
-    )
-    db.add(brand)
-    db.commit()
-    db.refresh(brand)
-
-    return {**_brand_to_dict(brand), "user_id": str(user.id)}
+@router.get("/me")
+def get_my_brand(brand: Brand = Depends(get_current_brand)) -> dict:
+    return _brand_to_dict(brand)
 
 
 @router.patch("/{brand_id}")
-def update_brand(brand_id: uuid.UUID, payload: BrandTestUpdate, db: Session = Depends(get_db)) -> dict:
-    """Update any subset of a brand's fields. Fields left out of the request body are unchanged."""
-    brand = db.get(Brand, brand_id)
-    if brand is None:
-        raise HTTPException(status_code=404, detail=f"No brand with id {brand_id}")
+def update_brand(
+    brand_id: uuid.UUID, payload: BrandUpdate, db: Session = Depends(get_db), brand: Brand = Depends(get_current_brand)
+) -> dict:
+    """Update any subset of a brand's own fields. Fields left out of the request body are
+    unchanged. A brand may only edit its own profile."""
+    if brand.id != brand_id:
+        raise HTTPException(status_code=403, detail="You can only edit your own brand profile.")
 
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(brand, field, value)
 
     # Existing matches were scored against the old brand data, so they're stale once any
-    # field changes — clear them and let the next "Find matches" recompute from scratch.
+    # field changes — clear them and let the next "suggested creators" call recompute.
     db.execute(delete(Match).where(Match.brand_id == brand_id))
 
     db.commit()
@@ -105,20 +67,28 @@ def update_brand(brand_id: uuid.UUID, payload: BrandTestUpdate, db: Session = De
     return _brand_to_dict(brand)
 
 
-@router.delete("/{brand_id}")
-def delete_brand(brand_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
-    brand = db.get(Brand, brand_id)
-    if brand is None:
-        raise HTTPException(status_code=404, detail=f"No brand with id {brand_id}")
-
-    db.delete(brand)
-    db.commit()
-    return {"deleted": True, "brand_id": str(brand_id)}
-
-
 @router.get("/{brand_id}/suggested-creators")
-async def suggested_creators(brand_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
-    creator_ids = db.execute(select(CreatorProfile.id)).scalars().all()
+async def suggested_creators(
+    brand_id: uuid.UUID, db: Session = Depends(get_db), brand: Brand = Depends(get_current_brand)
+) -> dict:
+    """AI-scored creator suggestions for a brand, same matching engine as the creator-side
+    suggested-brands — audience fit, engagement quality, content fit. Only considers
+    creators with an active, connected Instagram account that Instagram itself doesn't
+    classify as a business."""
+    if brand.id != brand_id:
+        raise HTTPException(status_code=403, detail="You can only view suggestions for your own brand.")
+
+    rows = db.execute(
+        select(CreatorProfile.id, SocialAccount.username, SocialAccount.follower_count, SocialAccount.account_type)
+        .join(SocialAccount, SocialAccount.creator_id == CreatorProfile.id)
+        .where(SocialAccount.is_active.is_(True))
+    ).all()
+    creator_info = {
+        creator_id: {"username": username, "follower_count": follower_count}
+        for creator_id, username, follower_count, account_type in rows
+        if account_type != "BUSINESS"
+    }
+    creator_ids = list(creator_info.keys())
 
     existing_matches = db.execute(select(Match).where(Match.brand_id == brand_id)).scalars().all()
     matches_by_creator = {m.creator_id: m for m in existing_matches}
@@ -151,6 +121,10 @@ async def suggested_creators(brand_id: uuid.UUID, db: Session = Depends(get_db))
         )
 
     suggested, rejected_count = partition_and_sort(all_results)
+    for match in suggested:
+        info = creator_info.get(uuid.UUID(match["creator_id"]), {})
+        match["username"] = info.get("username")
+        match["follower_count"] = info.get("follower_count")
 
     return {
         "brand_id": str(brand_id),
