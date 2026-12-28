@@ -31,3 +31,8 @@ class DealStatus(str, enum.Enum):
 class ChatRole(str, enum.Enum):
     user = "user"
     assistant = "assistant"
+
+
+class SenderType(str, enum.Enum):
+    creator = "creator"
+    brand = "brand"

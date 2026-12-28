@@ -26,8 +26,13 @@ class Match(Base):
     status: Mapped[MatchStatus] = mapped_column(
         SAEnum(MatchStatus, name="match_status"), nullable=False, default=MatchStatus.suggested
     )
+    # Either side can express interest independently; messaging and contact-email reveal
+    # unlock as soon as either flag is set, not only on mutual interest.
+    creator_interested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    brand_interested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     creator: Mapped["CreatorProfile"] = relationship(back_populates="matches")
     brand: Mapped["Brand"] = relationship(back_populates="matches")
     deals: Mapped[list["Deal"]] = relationship(back_populates="match", cascade="all, delete-orphan")
+    messages: Mapped[list["Message"]] = relationship(back_populates="match", cascade="all, delete-orphan")
