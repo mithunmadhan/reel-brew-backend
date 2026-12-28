@@ -158,6 +158,26 @@
   .brand-row .actions button{ padding:5px 12px; font-size:12px; }
   .kv{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px 24px; font-size:13px; }
 
+  .bm-tabs{ display:flex; gap:8px; margin-bottom:18px; max-width:380px; }
+  .bm-tab{ flex:1; text-align:center; padding:9px; border-radius:999px; font-weight:600; font-size:13px; cursor:pointer; color:var(--ink-soft); background:var(--surface); border:1px solid var(--line); }
+  .bm-tab.active{ background:var(--accent-soft); color:var(--accent); border-color:var(--accent-soft); }
+  .bm-authform{ display:none; flex-direction:column; gap:10px; max-width:380px; }
+  .bm-authform.active{ display:flex; }
+  .bm-authform label{ font-size:12px; font-weight:600; color:var(--ink-soft); }
+  .bm-authform input{ padding:10px 14px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:13.5px; background:#fff; color:var(--ink); }
+  .bm-filters{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:18px; }
+  .bm-filters input, .bm-filters select{ padding:9px 14px; border:1px solid var(--line); border-radius:999px; font:inherit; font-size:13px; background:#fff; color:var(--ink); }
+  .bm-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; margin-top:16px; }
+  .bm-card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px; display:flex; flex-direction:column; gap:8px; }
+  .bm-card .who{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .bm-card .uname{ font-weight:700; font-size:14px; }
+  .bm-stats{ display:flex; gap:12px; font-size:12px; color:var(--ink-soft); }
+  .bm-stats b{ color:var(--ink); display:block; font-size:14px; }
+  .bm-match-line{ font-size:11.5px; color:var(--ink-soft); }
+  .bm-thumbs{ display:flex; gap:6px; }
+  .bm-thumbs img, .bm-thumbs video{ width:56px; height:56px; object-fit:cover; border-radius:8px; background:var(--accent-soft); }
+  .bm-caption{ font-size:11px; color:var(--ink-soft); }
+
   .aud-section{ margin-bottom:22px; }
   .aud-section:last-child{ margin-bottom:0; }
   .aud-section h3{ font-size:13px; font-weight:700; margin:0 0 10px; }
@@ -196,9 +216,10 @@
       <a class="active" href="#" data-page="overview">Overview</a>
       <a href="#" data-page="posts">Growth Feedback</a>
       <a href="#" data-page="growth">Growth Plan</a>
-      <a href="#" data-page="brands">Brand Matches</a>
+      <a href="#" data-page="brands">Brand Fit (test)</a>
       <a href="#" data-page="coach">AI Coach</a>
       <a href="#" data-page="audience">Audience</a>
+      <a href="#" data-page="forbrands">For Brands</a>
     </nav>
     <div class="side-foot"><a href="index.html" style="color:#D9C8BC;">&larr; Landing page</a></div>
   </aside>
@@ -240,7 +261,7 @@
     </section>
 
     <section class="page" id="page-brands">
-      <div class="topline"><div><div class="eyebrow">Brand Matches</div><h1>Brands that fit you</h1>
+      <div class="topline"><div><div class="eyebrow">Brand Fit</div><h1>Brands that fit you</h1>
       <p class="sub">Scored on audience fit, engagement quality and content fit. Brands here are test brands.</p></div></div>
       <div class="brandform">
         <input type="text" id="brand-name" placeholder="Test brand name, e.g. CalmJournal">
@@ -270,6 +291,63 @@
       <p class="sub">Demographics from Instagram (needs enough followers for Instagram to share them).</p></div></div>
       <div class="toolbar"><button class="primary" id="btn-insights">Sync audience insights</button></div>
       <div class="panel"><div id="aud-box" class="sub">Not synced yet.</div></div>
+    </section>
+
+    <section class="page" id="page-forbrands">
+      <div class="topline"><div><div class="eyebrow">For Brands</div><h1>Brand Matches</h1>
+      <p class="sub">Sign in to search creators who've connected their Instagram, filtered by their real, synced audience data.</p></div></div>
+
+      <div id="bm-auth">
+        <div class="bm-tabs">
+          <div class="bm-tab active" id="bm-tab-login">Log in</div>
+          <div class="bm-tab" id="bm-tab-signup">Sign up</div>
+        </div>
+        <div id="bm-auth-banner"></div>
+
+        <form class="bm-authform active" id="bm-form-login">
+          <label>Email</label>
+          <input type="email" id="bm-login-email" autocomplete="email" required>
+          <label>Password</label>
+          <input type="password" id="bm-login-password" autocomplete="current-password" required>
+          <button class="primary" type="submit" id="bm-btn-login" style="margin-top:6px; align-self:flex-start;">Log in</button>
+        </form>
+
+        <form class="bm-authform" id="bm-form-signup">
+          <label>Company name</label>
+          <input type="text" id="bm-signup-company" required>
+          <label>Email</label>
+          <input type="email" id="bm-signup-email" autocomplete="email" required>
+          <label>Password</label>
+          <input type="password" id="bm-signup-password" autocomplete="new-password" minlength="8" required>
+          <button class="primary" type="submit" id="bm-btn-signup" style="margin-top:6px; align-self:flex-start;">Create account</button>
+        </form>
+      </div>
+
+      <div id="bm-app" style="display:none;">
+        <p class="sub" id="bm-whoami" style="margin-bottom:16px;"></p>
+        <div class="bm-filters">
+          <input type="text" id="bm-f-country" placeholder="Country, e.g. India" list="bm-country-list">
+          <datalist id="bm-country-list"></datalist>
+          <input type="text" id="bm-f-city" placeholder="City, e.g. Chennai" list="bm-city-list">
+          <datalist id="bm-city-list"></datalist>
+          <input type="number" id="bm-f-min-followers" placeholder="Min followers">
+          <input type="number" id="bm-f-max-followers" placeholder="Max followers">
+          <input type="number" id="bm-f-age-min" placeholder="Audience age min">
+          <input type="number" id="bm-f-age-max" placeholder="Audience age max">
+          <select id="bm-f-gender">
+            <option value="">Any gender</option>
+            <option value="all">All</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+          <input type="text" id="bm-f-keyword" placeholder="Keyword in captions">
+          <button class="primary" type="button" id="bm-btn-search">Search</button>
+          <button class="ghost" type="button" id="bm-btn-clear">Clear filters</button>
+        </div>
+        <div id="bm-banner"></div>
+        <div id="bm-result-count" class="sub"></div>
+        <div class="bm-grid" id="bm-results"></div>
+      </div>
     </section>
   </main>
 </div>
@@ -307,6 +385,200 @@
     try { await fn(); } catch (e) { banner(e.message, "err"); }
     btn.disabled = false; btn.textContent = old;
   }
+
+  // ---- For Brands (Brand Matches) ----
+  var BM_SESSION_KEY = "reelbrew_brand_session";
+  var bmSession = null;
+  try { bmSession = JSON.parse(localStorage.getItem(BM_SESSION_KEY) || "null"); } catch (e) {}
+
+  function bmBanner(targetId, text, kind) {
+    var b = $(targetId); b.textContent = "";
+    if (text) b.appendChild(el("div", "msg " + (kind || "info"), text));
+  }
+
+  async function bmPost(path, body) {
+    var res = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var json = null; try { json = await res.json(); } catch (e) {}
+    if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
+    return json;
+  }
+
+  async function bmGet(path) {
+    var res = await fetch(API + path, { headers: { "Authorization": "Bearer " + (bmSession && bmSession.token) } });
+    if (res.status === 401) {
+      localStorage.removeItem(BM_SESSION_KEY);
+      bmSession = null;
+      bmRenderAuthState();
+      throw new Error("Session expired. Please log in again.");
+    }
+    var json = null; try { json = await res.json(); } catch (e) {}
+    if (!res.ok) { var d = json && json.detail; throw new Error(typeof d === "string" ? d : "Request failed (" + res.status + ")"); }
+    return json;
+  }
+
+  function bmRenderAuthState() {
+    if (bmSession && bmSession.token) {
+      $("bm-auth").style.display = "none";
+      $("bm-app").style.display = "block";
+      var p = $("bm-whoami"); p.textContent = "";
+      p.appendChild(document.createTextNode("Logged in as " + (bmSession.company_name || bmSession.email) + " · "));
+      var logout = el("a", null, "Log out");
+      logout.href = "#"; logout.style.color = "var(--accent)"; logout.style.fontWeight = "600"; logout.style.textDecoration = "none";
+      logout.addEventListener("click", function (e) {
+        e.preventDefault();
+        localStorage.removeItem(BM_SESSION_KEY);
+        bmSession = null;
+        bmRenderAuthState();
+      });
+      p.appendChild(logout);
+      bmLoadCountries(); bmLoadCities(); bmSearch();
+    } else {
+      $("bm-auth").style.display = "block";
+      $("bm-app").style.display = "none";
+    }
+  }
+
+  $("bm-tab-login").addEventListener("click", function () {
+    $("bm-tab-login").classList.add("active"); $("bm-tab-signup").classList.remove("active");
+    $("bm-form-login").classList.add("active"); $("bm-form-signup").classList.remove("active");
+    bmBanner("bm-auth-banner", "");
+  });
+  $("bm-tab-signup").addEventListener("click", function () {
+    $("bm-tab-signup").classList.add("active"); $("bm-tab-login").classList.remove("active");
+    $("bm-form-signup").classList.add("active"); $("bm-form-login").classList.remove("active");
+    bmBanner("bm-auth-banner", "");
+  });
+
+  $("bm-form-login").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var btn = $("bm-btn-login"); btn.disabled = true; btn.textContent = "Logging in…"; bmBanner("bm-auth-banner", "");
+    try {
+      bmSession = await bmPost("/auth/brand/login", { email: $("bm-login-email").value.trim(), password: $("bm-login-password").value });
+      localStorage.setItem(BM_SESSION_KEY, JSON.stringify(bmSession));
+      bmRenderAuthState();
+    } catch (err) {
+      bmBanner("bm-auth-banner", err.message, "err");
+    }
+    btn.disabled = false; btn.textContent = "Log in";
+  });
+
+  $("bm-form-signup").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var btn = $("bm-btn-signup"); btn.disabled = true; btn.textContent = "Creating account…"; bmBanner("bm-auth-banner", "");
+    try {
+      bmSession = await bmPost("/auth/brand/signup", {
+        company_name: $("bm-signup-company").value.trim(),
+        email: $("bm-signup-email").value.trim(),
+        password: $("bm-signup-password").value,
+      });
+      localStorage.setItem(BM_SESSION_KEY, JSON.stringify(bmSession));
+      bmRenderAuthState();
+    } catch (err) {
+      bmBanner("bm-auth-banner", err.message, "err");
+    }
+    btn.disabled = false; btn.textContent = "Create account";
+  });
+
+  function bmBuildQuery() {
+    var params = new URLSearchParams();
+    var country = $("bm-f-country").value.trim(); if (country) params.set("country", country);
+    var city = $("bm-f-city").value.trim(); if (city) params.set("city", city);
+    var minF = $("bm-f-min-followers").value.trim(); if (minF) params.set("min_followers", minF);
+    var maxF = $("bm-f-max-followers").value.trim(); if (maxF) params.set("max_followers", maxF);
+    var ageMin = $("bm-f-age-min").value.trim(); if (ageMin) params.set("age_min", ageMin);
+    var ageMax = $("bm-f-age-max").value.trim(); if (ageMax) params.set("age_max", ageMax);
+    var gender = $("bm-f-gender").value; if (gender) params.set("gender", gender);
+    var keyword = $("bm-f-keyword").value.trim(); if (keyword) params.set("keyword", keyword);
+    return params.toString();
+  }
+
+  function bmRenderThumb(post) {
+    if (post.media_type === "VIDEO") {
+      var vid = document.createElement("video");
+      vid.src = post.media_url; vid.muted = true; vid.preload = "metadata"; vid.playsInline = true;
+      return vid;
+    }
+    var img = document.createElement("img");
+    img.src = post.media_url; img.alt = post.caption_snippet || "";
+    return img;
+  }
+
+  function bmRenderCard(c) {
+    var card = el("div", "bm-card");
+    var who = el("div", "who");
+    who.appendChild(el("div", "uname", "@" + (c.username || "unknown")));
+    if (c.overall_match_pct != null) {
+      who.appendChild(el("span", "pillmini " + (c.overall_match_pct >= 0.5 ? "good" : "mid"), Math.round(c.overall_match_pct * 100) + "% match"));
+    } else {
+      who.appendChild(el("span", "pillmini " + (c.engagement_rate >= 0.03 ? "good" : "mid"), c.label));
+    }
+    card.appendChild(who);
+
+    var stats = el("div", "bm-stats");
+    var s1 = el("div"); s1.appendChild(el("b", null, fmt(c.follower_count))); s1.appendChild(el("span", null, "Followers")); stats.appendChild(s1);
+    var s2 = el("div"); s2.appendChild(el("b", null, fmt(c.avg_likes))); s2.appendChild(el("span", null, "Avg likes")); stats.appendChild(s2);
+    var s3 = el("div"); s3.appendChild(el("b", null, (c.engagement_rate * 100).toFixed(2) + "%")); s3.appendChild(el("span", null, "Engagement")); stats.appendChild(s3);
+    card.appendChild(stats);
+
+    var matchParts = [];
+    if (c.location_match_pct != null) matchParts.push(Math.round(c.location_match_pct * 100) + "% of followers in your target country");
+    if (c.city_match_pct != null) matchParts.push(Math.round(c.city_match_pct * 100) + "% of followers in your target city");
+    if (c.age_gender_match_pct != null) matchParts.push(Math.round(c.age_gender_match_pct * 100) + "% match your target age/gender");
+    if (matchParts.length) card.appendChild(el("div", "bm-match-line", matchParts.join(" · ")));
+
+    if (c.recent_posts && c.recent_posts.length) {
+      var thumbs = el("div", "bm-thumbs");
+      c.recent_posts.forEach(function (p) { thumbs.appendChild(bmRenderThumb(p)); });
+      card.appendChild(thumbs);
+      var latest = c.recent_posts[0];
+      if (latest.caption_snippet) card.appendChild(el("div", "bm-caption", "“" + latest.caption_snippet + "”"));
+    }
+    return card;
+  }
+
+  async function bmSearch() {
+    var btn = $("bm-btn-search");
+    btn.disabled = true; btn.textContent = "Searching…"; bmBanner("bm-banner", "");
+    try {
+      var r = await bmGet("/discover/creators?" + bmBuildQuery());
+      var grid = $("bm-results"); grid.textContent = "";
+      $("bm-result-count").textContent = r.count + " creator" + (r.count === 1 ? "" : "s") + " found.";
+      if (!r.count) {
+        var hasFilters = bmBuildQuery().length > 0;
+        grid.appendChild(el("p", "sub", hasFilters
+          ? "No connected creators match these filters. Try widening them, or invite more creators to connect their Instagram account first."
+          : "No creators have connected their Instagram account yet. Share your “Connect Instagram” link with creators to start building this list."));
+      }
+      r.creators.forEach(function (c) { grid.appendChild(bmRenderCard(c)); });
+    } catch (e) {
+      bmBanner("bm-banner", e.message + " (the server may be waking up — wait 30–60s and try again).", "err");
+    }
+    btn.disabled = false; btn.textContent = "Search";
+  }
+
+  async function bmLoadCountries() {
+    try {
+      var r = await bmGet("/discover/countries");
+      var list = $("bm-country-list"); list.textContent = "";
+      r.countries.forEach(function (name) { var opt = document.createElement("option"); opt.value = name; list.appendChild(opt); });
+    } catch (e) { /* autocomplete is a nicety, not required for search to work */ }
+  }
+  async function bmLoadCities() {
+    try {
+      var r = await bmGet("/discover/cities");
+      var list = $("bm-city-list"); list.textContent = "";
+      r.cities.forEach(function (name) { var opt = document.createElement("option"); opt.value = name; list.appendChild(opt); });
+    } catch (e) { /* autocomplete is a nicety, not required for search to work */ }
+  }
+
+  $("bm-btn-search").addEventListener("click", bmSearch);
+  $("bm-btn-clear").addEventListener("click", function () {
+    ["bm-f-country", "bm-f-city", "bm-f-min-followers", "bm-f-max-followers", "bm-f-age-min", "bm-f-age-max", "bm-f-keyword"].forEach(function (id) { $(id).value = ""; });
+    $("bm-f-gender").value = "";
+    bmSearch();
+  });
+
+  bmRenderAuthState();
 
   document.querySelectorAll("nav a").forEach(function (a) {
     a.addEventListener("click", function (ev) {
@@ -495,7 +767,9 @@
     if (!saId) {
       $("hello").textContent = "Connect your Instagram first";
       banner("No account connected yet. Use “Connect Instagram” on the landing page, then you’ll land back here.", "info");
-      document.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      // Don't disable the "For Brands" controls — that tab works without a connected
+      // Instagram account, since it's a separate login for a different kind of user.
+      document.querySelectorAll("button").forEach(function (b) { if (!b.closest("#page-forbrands")) b.disabled = true; });
       return;
     }
     try { data = await api("GET", "/dashboard/" + saId); crId = data.account.creator_id; store.set("rb_cr", crId); render(); }
